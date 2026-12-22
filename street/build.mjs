@@ -90,7 +90,7 @@ const glow = shop('glow', 62, 16.5,
   T(31, 42.6, 6, 'f-glow', 'GLOW &amp; CO', '#1c4534') +
   R(2.4, 7.4, 43.2, 31.4, '#1c4534') +
   door(48.6, 10, 25, '#1c4534', '#ffffff') + pot(46.9, 5, '#d8b04a') + pot(60.6, 5, '#d8b04a'),
-  box(3.5, 8.5, 41, 29, '<img src="assets/glow.jpg" alt="Glow &amp; Co website: ‘Le temps de rayonner’ beside a photo of the salon" width="1280" height="900">', 'shot'),
+  box(3.5, 8.5, 41, 29, '<img src="../assets/glow.jpg" alt="Glow &amp; Co website: ‘Le temps de rayonner’ beside a photo of the salon" width="1280" height="900">', 'shot'),
   'Glow &amp; Co', 'The website of a beauty house and spa in Boumhel, by Safa Lazrag. Visitors explore five worlds, from bridal to hammam, then ask for an appointment in two steps.',
   'Web design and build, in French', ext('https://glowandcotn.com', 'Visit glowandcotn.com'));
 
@@ -98,7 +98,7 @@ const moment = shop('moment', 62, 18.5,
   wall(62, 50, '#fff0e4', '#6a2f3f') + tank(50, 51.4) + bougain(8, 49, 1.25) + bougain(3, 41, .8) +
   T(34, 42, 7, 'f-moment', 'moment', '#6a2f3f') + L('M22 -40.4Q34 -42 40 -40.2', '#f09a72', .4) +
   R(16.4, 7.4, 43.2, 31.4, '#6a2f3f') + door(3.4, 9.6, 24, '#6a2f3f', '#ffffff') + pot(14.7, 4),
-  box(17.5, 8.5, 41, 29, '<img src="assets/moment.jpg" alt="Moment storefront: ‘Un souvenir à tenir. Une émotion à revivre.’" width="1280" height="900">', 'shot'),
+  box(17.5, 8.5, 41, 29, '<img src="../assets/moment.jpg" alt="Moment storefront: ‘Un souvenir à tenir. Une émotion à revivre.’" width="1280" height="900">', 'shot'),
   'Moment', 'A printed photo that plays its video when you hold your phone to it. I built the French and Arabic store and the back office behind it: cash-on-delivery follow-up, checkout recovery and A/B tests.',
   'Next.js, Medusa, PostgreSQL, Docker', ext('https://moment-tn.com', 'Visit moment-tn.com'));
 
@@ -112,7 +112,7 @@ const conv = shop('converty', 58, 20,
   '', 'Converty MCP', 'A switchboard between AI assistants and Converty stores. It exposes 38 store operations over OAuth, and only the 15 read-only ones are plugged in by default.',
   'Node.js, Model Context Protocol, OAuth, Docker');
 
-const poster = (k, x, t, l) => box(x, 9.5, 17, 30, `<button class="film" data-film="${k}" aria-label="Play ${l}"><video muted loop playsinline preload="none" poster="assets/${k}.jpg" data-src="assets/${k}-loop.mp4"></video><span class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></span></button>`, 'poster');
+const poster = (k, x, t, l) => box(x, 9.5, 17, 30, `<button class="film" data-film="${k}" aria-label="Play ${l}"><video muted loop playsinline preload="none" poster="../assets/${k}.jpg" data-src="../assets/${k}-loop.mp4"></video><span class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></span></button>`, 'poster');
 let bulbs = ''; for (let i = 0; i < 29; i++) bulbs += `<circle class="bulb" cx="${3 + i * 2.93}" cy="-54.6" r=".6" style="animation-delay:${-(i % 3) * .4}s"/><circle class="bulb" cx="${3 + i * 2.93}" cy="-43.4" r=".6" style="animation-delay:${-(i % 3) * .4}s"/>`;
 const cinema = shop('cinema', 88, 22,
   wall(88, 58, '#7b2fb5', '#4b1579') + P('M34 -59.4V-66H54V-59.4Z', '#9a45d8') + T(44, 60.8, 4.6, 'f-cine', 'سينما', '#ffd84d') +
@@ -126,7 +126,7 @@ const cinema = shop('cinema', 88, 22,
 const hoard = (x, w) => R(x + 3, 0, 1.2, 14, '#22386f') + R(x + w - 4.2, 0, 1.2, 14, '#22386f') + R(x, 15, w, 32, '#22386f');
 const werkly = shop('werkly', 60, 23,
   hoard(3, 26) + hoard(31, 26) + `<ellipse class="glow" cx="30" cy="-48" rx="30" ry="14" fill="url(#lg)"/>` + pot(30, 5),
-  box(4, 16, 24, 30, '<img src="assets/werkly-1.jpg" alt="AI-made product ad for the Werkly Forge navy work overall">', 'bill') + box(32, 16, 24, 30, '<img src="assets/werkly-2.jpg" alt="AI-made product ad for Werkly S3 safety boots">', 'bill'),
+  box(4, 16, 24, 30, '<img src="../assets/werkly-1.jpg" alt="AI-made product ad for the Werkly Forge navy work overall">', 'bill') + box(32, 16, 24, 30, '<img src="../assets/werkly-2.jpg" alt="AI-made product ad for Werkly S3 safety boots">', 'bill'),
   'Werkly', 'Product ads for a Tunisian workwear shop. The garments are real; the models, workshops and light are generated. Posted on Werkly’s Instagram and Facebook pages.',
   'AI image generation, art direction', ext('https://www.instagram.com/p/DgEvQXwFcDR/', 'See the boots on Instagram'));
 
@@ -183,8 +183,8 @@ writeFileSync(new URL('./index.html', import.meta.url), `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Safwane Ettih, full stack by day, AI by night</title>
 <meta name="description" content="Walk down Rue Safwane: mobile apps, stores and AI films by Safwane Ettih, full-stack developer in Tunisia.">
-<meta property="og:title" content="Rue Safwane"><meta property="og:description" content="A street of projects by Safwane Ettih. Full stack by day, AI by night."><meta property="og:image" content="https://safwaneettih.github.io/assets/og.jpg"><meta property="og:url" content="https://safwaneettih.github.io/"><meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#101a44"><link rel="icon" href="assets/icon.svg">
+<meta property="og:title" content="Rue Safwane"><meta property="og:description" content="A street of projects by Safwane Ettih. Full stack by day, AI by night."><meta property="og:image" content="https://safwaneettih.github.io/assets/og-street.jpg"><meta property="og:url" content="https://safwaneettih.github.io/street/"><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101a44"><link rel="icon" href="../assets/icon-street.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Bungee&family=Cormorant+Garamond:wght@500&family=Pacifico&family=Rakkas&family=Readex+Pro:wght@300..700&family=Shantell+Sans:ital,wght@1,500&family=Sniglet:wght@800&display=swap">
 <link rel="stylesheet" href="style.css"></head><body>

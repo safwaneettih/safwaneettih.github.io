@@ -90,7 +90,7 @@
   const dlg = $('.player'), film = $('video', dlg);
   $$('.film').forEach(b => b.addEventListener('click', () => {
     const [t, d] = FILMS[b.dataset.film]; $('h2', dlg).textContent = t; $('p', dlg).textContent = d;
-    film.poster = `assets/${b.dataset.film}.jpg`; film.src = `assets/${b.dataset.film}.mp4`; dlg.showModal(); film.play().catch(() => {});
+    film.poster = `../assets/${b.dataset.film}.jpg`; film.src = `../assets/${b.dataset.film}.mp4`; dlg.showModal(); film.play().catch(() => {});
   }));
   $('.close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });

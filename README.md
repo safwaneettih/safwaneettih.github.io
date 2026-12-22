@@ -1,12 +1,13 @@
-# Rue Safwane
+# The marble run
 
-Portfolio of Safwane Ettih, built as a street you walk from dawn to midnight.
+Portfolio of Safwane Ettih, live at <https://safwaneettih.github.io>. One marble rolls down through every project.
 
-- `build.mjs` draws the shops and writes `index.html`. Edit it, then run `node build.mjs`.
-- `style.css` and `street.js` handle the look, the walk and the time of day.
+- `index.html` holds the words, `style.css` the look, `src/main.js` the 3D scene (three.js) and the galleries.
+- After editing `src/`, run `npm install && npm run build` to rebuild `machine.js`.
+- `assets/` holds the models, videos and screenshots.
 
-No dependencies and no build tooling beyond Node.
+## Rue Safwane
 
-## The marble run
+`street/` is the first version, a street you walk from dawn to midnight, at <https://safwaneettih.github.io/street/>. Edit `street/build.mjs`, then run `node street/build.mjs`.
 
-`machine/` is a second, 3D portfolio at <https://safwaneettih.github.io/machine/>. The scene is in `machine/src/main.js` (three.js). After editing it, run `npm install && npm run build` in `machine/`.
+`machine/` only redirects old links to the main page.

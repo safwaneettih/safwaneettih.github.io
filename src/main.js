@@ -1,3 +1,5 @@
+// old links into the street version keep working
+if (['#resume', '#taxiphone', '#cinema'].includes(location.hash)) location.replace('street/' + location.hash);
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -15,8 +17,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const Z = 1.25, R = .42; // the marble's lane in front of the wall, and its radius
 
 //            wall       disc       rails
-const LOOK = [['#ffc928', '#ffb30a', '#2340e8'], ['#2b4af0', '#1c37cf', '#ff6b3d'], ['#ff6444', '#ec4526', '#ffe39a'], ['#ffb5d0', '#ff94bb', '#7b1fa2'], ['#bfe8cf', '#97d6b1', '#d9a315'],
-  ['#75203a', '#93304c', '#ffcfa8'], ['#1fc7ae', '#12ad95', '#1a1446'], ['#1d1042', '#2f1c66', '#ff3d6e'], ['#ff9d26', '#f48508', '#1a1446'], ['#cf2a2c', '#b01d22', '#ffe39a']];
+const LOOK = [['#ffc928', '#ffb30a', '#2340e8'], ['#2b4af0', '#1c37cf', '#ff6b3d'], ['#ff9d26', '#f48508', '#1a1446'], ['#bfe8cf', '#97d6b1', '#d9a315'], ['#75203a', '#93304c', '#ffcfa8'], ['#8ccbff', '#66b6f5', '#ff5a36'],
+  ['#ffb5d0', '#ff94bb', '#7b1fa2'], ['#ff6444', '#ec4526', '#ffe39a'], ['#1d1042', '#2f1c66', '#ff3d6e'], ['#1fc7ae', '#12ad95', '#1a1446'], ['#cf2a2c', '#b01d22', '#ffe39a']];
 
 let gl;
 try { gl = new T.WebGLRenderer({ canvas: $('canvas'), antialias: true, powerPreference: 'high-performance' }); } catch { document.documentElement.classList.add('flat'); }
@@ -47,19 +49,19 @@ function start() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); let queue = Promise.resolve();
   function model(name, size, p, parent, rot = [0, 0, 0], shiny = false) {
     const g = new T.Group(); g.position.copy(p); g.rotation.set(...rot); g.born = 0; parent.add(g); const inner = new T.Group(); inner.scale.setScalar(.001); g.add(inner); g.inner = inner;
-    queue = queue.then(() => loader.loadAsync(`assets/${name}.glb`)).then(({ scene: s }) => {
+    queue = queue.then(() => loader.loadAsync(`assets/3d/${name}.glb`)).then(({ scene: s }) => {
       const b = new T.Box3().setFromObject(s); s.position.sub(b.getCenter(V(0, 0)));
       s.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const m = o.material; m.metalnessMap = null; m.metalness = shiny ? .75 : 0; m.roughnessMap = null; m.roughness = shiny ? .22 : .34; if (!shiny) m.color.setScalar(1.35); m.envMapIntensity = 1.15; } });
-      inner.add(s); g.born = performance.now(); g.size = size; popping.add(g);
+      inner.add(s); if (name === 'backpack') s.traverse(o => { if (o.isMesh) { o.material.color.setScalar(3); o.material.roughness = .6; } }); g.born = performance.now(); g.size = size; popping.add(g);
     }).catch(() => {}); return g;
   }
   const popping = new Set();
 
   // ---- the world. Rebuilt only when the page flips between wide and tall. ----
-  let tallW = 12, world, stations, tall, H, marbleAt, hits, screens;
+  let tallW = 12, world, stations, tall, H, marbleAt, hits, clicks;
   function build() {
     if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose(); }); }
-    world = new T.Group(); scene.add(world); stations = []; hits = []; screens = []; H = tall ? tallW / cam.aspect + .15 : 12; const W = tall ? 1.7 + .07 * H : 1.2;
+    world = new T.Group(); scene.add(world); stations = []; hits = []; clicks = []; H = tall ? tallW / cam.aspect + .15 : 12; const W = tall ? 1.7 + .07 * H : 1.2;
     LOOK.forEach(([wall, disc, rail], i) => {
       const s = i % 2 ? -1 : 1, g = new T.Group(); g.position.y = -i * H; world.add(g);
       const up = i ? 0 : 14, down = i === N - 1 ? 14 : 0; mesh(new T.BoxGeometry(60, H + up + down, 1), matte(wall), V(0, -H / 2 + W + (up - down) / 2, -.5 - (i % 2) * .22), g, true);
@@ -87,6 +89,13 @@ function start() {
 
   const soft = (() => { const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
 
+  // three portrait screens on the wall that play while their stop is in view
+  function reels(st, keys, y, frame, src, act) {
+    st.screens = keys.map((k, i) => { const p = picture(src(k) + '.jpg', 1.72, 3.06, at(st, 4, y, .3).add(V((i - 1) * 2.15, 0)), st.g, frame); const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none', src: src(k) + '-loop.mp4' }); v.addEventListener('playing', () => { const t = new T.VideoTexture(v); t.colorSpace = T.SRGBColorSpace; p.face.material.map = t; p.face.material.needsUpdate = true; }, { once: true }); p.video = v; p.face.act = act(k, i); clicks.push(p.face); return p; });
+    st.leave = () => st.screens.forEach(p => p.video.pause());
+    return (t, from) => st.screens.forEach((p, i) => { p.face.material.color.setScalar(from ? lerp(.16, 1, smoothstep(t - from, i * .05, i * .05 + .06)) : 1); const play = st.near && !calm.matches; if (play && p.video.paused) p.video.play().catch(() => {}); if (!play && !p.video.paused) p.video.pause(); });
+  }
+
   const BUILD = [
     st => { // the name is a xylophone
       const font = new Font(letters), blue = [paint('#2340e8'), paint('#1a2fb8')], pink = [paint('#ff3d6e'), paint('#d8245a')];
@@ -103,18 +112,37 @@ function start() {
       st.tick.push((t, time) => { one.forEach((l, i) => l.m.position.y = l.y0 - .3 * ring(t - st.hitAt[i])); const tap = Math.sin(clamp(t / st.segs[0].b, 0, 1) * Math.PI); cat.rotation.set(tap * .1, .5 + tap * .55, -tap * .22);
         const b = Math.sin(time * .9) > .985 ? .1 : 1, m = cat.inner.worldToLocal(marble.position.clone()).normalize(); eyes.forEach(e => { e.scale.y = b; e.pu.position.set(m.x * .034, m.y * .034, .036); }); });
     },
-    st => { // Goodjob: a hard hat as a funnel
-      ramp(st); const tilt = .62, c = V(3.7, -4.5, 1.75), hat = model('hat', 3.7, at(st, c.x, c.y - .1, c.z), st.g); hat.inner.rotation.z = Math.PI; const spun = new T.Euler(tilt, 0, 0);
-      const swirl = u => { const r = lerp(1.32, .12, u ** 1.3), th = Math.PI + u * TAU * 3.25, v = V(r * Math.cos(th), .62 - u * .95, r * Math.sin(th)).applyEuler(spun); return v.add(c); };
-      hop(st, B, swirl(0), .35, .3, 3); st.segs.push({ d: 1.5, f: swirl, hit: 1 }); const f1 = V(3.7, -8.4), f2 = V(4.9, -8.9); fall(st, swirl(1), f1, .4, 5); roll(st, f1, f2, .25, .05); rails(st, V(3.3, -8.3), V(4.8, -8.9), .05, false); exit(st, f2, 0, .35);
-      st.tick.push(t => { const a = st.segs[3].a; hat.rotation.set(tilt, 0, 0); hat.inner.rotation.y = clamp((t - a) / .5, 0, 1) * 2.4; });
+    st => { // Goodjob: a hard hat funnel, then three steps of the app light up
+      ramp(st); const tilt = .62, k = .74, c = V(3.4, -3.75, 1.7), hat = model('hat', 3.7 * k, at(st, c.x, c.y - .08, c.z), st.g); hat.inner.rotation.z = Math.PI; const spun = new T.Euler(tilt, 0, 0);
+      const swirl = u => { const r = lerp(1.32, .12, u ** 1.3) * k, th = Math.PI + u * TAU * 2.25; return V(r * Math.cos(th), (.66 - u * .95) * k, r * Math.sin(th)).applyEuler(spun).add(c); };
+      const top = -5.55, h = 4.24, w = 1.95, xs = [6.05, 3.85, 1.65], phones = xs.map((x, i) => { const g = new T.Group(); g.position.copy(at(st, x, top - h / 2, .75)); st.g.add(g); mesh(new RoundedBoxGeometry(w, h, .3, 5, .14), paint('#062a30', { roughness: .2 }), null, g); const f = mesh(new T.PlaneGeometry(w - .16, h - .2), new T.MeshBasicMaterial({ map: tex(`assets/goodjob/screen${i + 4}.jpg`), toneMapped: false }), V(0, 0, .153), g, false); f.receiveShadow = false; f.act = ['goodjob', i + 2]; clicks.push(f); g.f = f; return g; });
+      const on = xs.map(x => V(x, top + R)); hop(st, B, swirl(0), .35, .25, 3); st.segs.push({ d: 1, f: swirl, hit: 1 }); hop(st, swirl(1), on[0], .5, .35, 4); hop(st, on[0], on[1], .75, .35, 6); hop(st, on[1], on[2], .75, .35, 8); const side = V(.2, top - .6, 1.9); hop(st, on[2], side, .5, .3); exit(st, side, 0, 1.25);
+      st.tick.push(t => { const a = st.segs[3].a; hat.rotation.set(tilt, 0, 0); hat.inner.rotation.y = clamp((t - a) / .4, 0, 1) * 2.4; phones.forEach((g, i) => { const d = t - st.hitAt[3 + i]; g.position.y = top - h / 2 - .14 * ring(d); g.f.material.color.setScalar(lerp(.3, 1, smoothstep(d, 0, .05))); }); });
     },
-    st => { // BigFood: order up
-      ramp(st); const y = -5.7, bell = model('bell', 3, at(st, 3.9, y, 1.6), st.g, [.1, 0, 0], true); shelf(st, 3.9, y - 1.08, 4.6, '#ffffff', 3.3); const hitP = V(3.9, y + 1.42);
-      hop(st, B, hitP, .8, .5, 9); const side = V(6.35, y + .2, 1.9); hop(st, hitP, side, 1.9, .6); exit(st, side, 0, .4);
-      const waves = [0, 1, 2].map(() => { const m = new T.Mesh(new T.TorusGeometry(1, .035, 8, 72), new T.MeshBasicMaterial({ color: '#fff', transparent: true })); m.position.copy(at(st, 3.9, y + .3, .5)); st.g.add(m); return m; });
-      const tickets = [12, 13, 14, 15, 16, 17].map((n, i) => { const c = Object.assign(document.createElement('canvas'), { width: 256, height: 176 }), x = c.getContext('2d'); x.fillStyle = '#fffaf0'; x.fillRect(0, 0, 256, 176); x.fillStyle = '#3a0c0c'; x.font = '120px "Bagel Fat One",sans-serif'; x.textAlign = 'center'; x.fillText(n, 128, 130); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = mesh(new T.BoxGeometry(1.34, .92, .06), [0, 0, 0, 0, 1, 0].map(f => new T.MeshStandardMaterial(f ? { map: t, roughness: .7 } : { color: '#fffaf0' })), at(st, 1.9 + (i % 3) * 1.6 + .3, -8.05 - (i / 3 | 0) * 1.15, .4), st.g); return m; });
-      st.tick.push(t => { const h = st.hitAt[1], d = t - h, q = .16 * ring(d); bell.scale.set(1 + q * .4, 1 - q, 1 + q * .4); waves.forEach((w, i) => { const u = clamp((d - i * .035) * 4.2, 0, 1); w.visible = u > 0 && u < 1; w.scale.setScalar(1 + u * 3.6); w.material.opacity = (1 - u) * .9; }); tickets.forEach((m, i) => { const u = clamp((d - i * .025) * 9, 0, 1); m.rotation.x = (1 - u) * -1.5; m.rotation.z = Math.sin(u * 9) * (1 - u) * .2; m.scale.setScalar(.001 + smoothstep(u, 0, .5)); }); });
+    st => { // Werkly: the boot, under the ads
+      ramp(st); const reel = reels(st, ['pros', 'nails', 'wood'], -4.95, '#1a1446', k => `assets/werkly/${k}`, (k, i) => ['werkly', i]);
+      const pivot = new T.Group(); pivot.position.copy(at(st, 2.1, -6.85, 1.5)); st.g.add(pivot); model('boot', 3.1, V(.5 * st.s, -1.15, 0), pivot, [0, Math.PI / 2 * st.s, 0]); shelf(st, 4.1, -9.27, 6.2, '#ffffff', 2.5);
+      const land = V(5.0, -9.27 + R, 1.5), up = V(7.5, -7.0, 1.9); hop(st, B, V(2.9, -2.9, 2), .3, .15); fall(st, V(2.9, -2.9, 2), V(4.4, -9.27 + R, 1.5), .55, 2); hop(st, V(4.4, -9.27 + R, 1.5), land, .35, .15); st.segs.push({ d: .6, f: () => land.clone(), hit: 0 }); hop(st, land, up, 1.7, .5, 9); exit(st, up, .2, .6);
+      st.tick.push(t => { reel(t, 0); const q = st.segs[5], k = q.b, u = t < k ? -smoothstep(t, q.a, k - .03) * .75 * (1 - smoothstep(t, k - .03, k)) + smoothstep(t, k - .03, k) * .3 : .3 + Math.sin(clamp((t - k) * 6, 0, 1) * Math.PI) * .75 - .3 * clamp((t - k) * 4, 0, 1); pivot.rotation.z = u * st.s; });
+    },
+    st => { // Glow & Co: hovering on warm air
+      ramp(st); picture('assets/glow.jpg', 4.9, 3.45, at(st, 4.1, -4.5, .3), st.g, '#0f4632'); const dryer = model('dryer', 2.7, at(st, 3.9, -9.05, 1.25), st.g, [0, 0, 0]); dryer.inner.rotation.set(-Math.PI / 2, 0, 0); dryer.rotation.y = -.5 * st.s; const lo = V(3.9, -6.6), hi = V(3.9, -4.2);
+      hop(st, B, lo, .5, .4, 2); st.segs.push({ d: 1.7, f: u => V(3.9 + Math.sin(u * 13) * .22, lerp(lo.y, hi.y, .5 - .5 * Math.cos(u * Math.PI * 3)), Z), hit: 7 }); exit(st, hi, 1.3, .7);
+      const ribbons = ['#d9a315', '#0f8f5f', '#ff94bb', '#ffffff', '#d9a315'].map((c, i) => { const g = new T.PlaneGeometry(.13, 3.4, 1, 28).translate(0, 1.7, 0), m = mesh(g, new T.MeshStandardMaterial({ color: c, side: T.DoubleSide, roughness: .5 }), at(st, 3.9 + (i - 2) * .16, -7.75, 1.25), st.g); m.base = g.attributes.position.array.slice(); return m; });
+      st.tick.push((t, time) => { const q = st.segs[2].a, on = smoothstep(t, q - .08, q + .05); ribbons.forEach((m, k) => { const p = m.geometry.attributes.position, b = m.base; for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1], w = y / 3.4; p.setXYZ(i, b[i * 3] + Math.sin(time * 6 + y * 2.2 + k * 1.7) * .34 * w + (k - 2) * .3 * w, y * lerp(.12, .62 + k % 2 * .16, on), Math.cos(time * 5 + y * 2 + k) * .3 * w); } p.needsUpdate = true; }); });
+    },
+    st => { // Moment: say cheese
+      ramp(st); const cy = -4.9; const c = model('camera', 3.9, at(st, 3.8, cy, 1.45), st.g, [0, -.12 * st.s, 0]), top = V(3.8, cy + 2.3);
+      const ph = new T.Group(); st.g.add(ph); mesh(new RoundedBoxGeometry(3.3, 2.75, .07, 2, .03), new T.MeshStandardMaterial({ color: '#fffaf3', roughness: .6 }), null, ph); const pic = mesh(new T.PlaneGeometry(2.96, 2.08), new T.MeshBasicMaterial({ map: tex('assets/moment.jpg'), toneMapped: false }), V(0, .16, .04), ph, false);
+      hop(st, B, top, .95, .6, 8); const side = V(6.45, cy + .4, 1.9); hop(st, top, side, 1.4, .6); exit(st, side, 0, .75);
+      st.tick.push(t => { const d = t - st.hitAt[1], u = smoothstep(d, .01, .14), q = ring(d); c.scale.set(1 + q * .05, 1 - q * .09, 1); ph.visible = u > 0; ph.position.copy(at(st, 3.8 + u * .15, lerp(cy - .6, cy - 3.3, u), lerp(1.2, 1.9, u))); ph.rotation.set(-.1 * u, 0, -.09 * u * st.s); pic.material.color.setScalar(lerp(.12, 1, smoothstep(d, .05, .17))); st.flash = d > 0 && d < .07 && !calm.matches ? 1 - d / .07 : 0; });
+      st.flashAt = at(st, 3.8, cy, 4);
+    },
+    st => { // Mark Ryden: into the bag and out again
+      ramp(st); picture('assets/ryden.jpg', 4.7, 3.3, at(st, 4.45, -4.35, .3), st.g, '#22252b'); const y = -7.95, bag = model('backpack', 3.5, at(st, 3.6, y, 1.6), st.g, [.12, .28 * st.s, 0]); shelf(st, 3.6, y - 1.75, 4.6, '#ffffff', 3);
+      const mouth = V(3.6, y + 1.75, 1.75), inside = V(3.6, y + .2, 1.5), side = V(6.5, y + .3, 2.2); hop(st, B, mouth, 1.2, .6, 2); fall(st, mouth, inside, .1, 0); st.segs.push({ d: .55, f: () => inside.clone(), hit: 8 }); hop(st, inside, side, 2.6, .6); exit(st, side, 0, .5);
+      st.tick.push(t => { const a = st.segs[4], u = clamp((t - a.a) / (a.b - a.a), 0, 1), busy = u > 0 && u < 1, q = .12 * ring(t - st.hitAt[2]); bag.scale.set(1 + q, 1 - q, 1 + q); bag.rotation.z = busy ? Math.sin(u * Math.PI * 6) * .07 * Math.sin(u * Math.PI) : 0; if (busy) marble.visible = false; });
+      st.leave = () => { marble.visible = true; };
     },
     st => { // Minoumine: a moon to rock in, forty weeks around it
       ramp(st); const o = V(3.7, -5), ri = 1.95, sh = new T.Shape(); const dg = Math.PI / 180; sh.absarc(0, 0, 2.55, 139 * dg, 401 * dg, false); sh.absarc(0, .9, 2.05, 22 * dg, 158 * dg - TAU, true); sh.closePath();
@@ -124,39 +152,26 @@ function start() {
       const off = new T.Color('#ff7fae'), on = new T.Color('#fffbe0'), bulbs = Array.from({ length: 40 }, (_, i) => { const th = -Math.PI / 2 + (i + .5) / 40 * TAU, m = mesh(new T.SphereGeometry(.14, 16, 12), new T.MeshStandardMaterial({ color: off, roughness: .3, emissive: '#ffd970', emissiveIntensity: 0 }), at(st, o.x + Math.sin(th) * 3.32, -6 - Math.cos(th) * 3.32, .28), st.g, false); return m; });
       st.tick.push(t => { const q = st.segs[3], u = clamp((t - q.a) / (q.b - q.a), 0, 1); moon.rotation.z = -swing(u).th * .3 * st.s * -1; bulbs.forEach((b, i) => { const k = smoothstep(t * 46 - 4, i, i + 1); b.material.color.lerpColors(off, on, k); b.material.emissiveIntensity = k * .9; }); });
     },
-    st => { // Glow & Co: hovering on warm air
-      ramp(st); picture('../assets/glow.jpg', 4.9, 3.45, at(st, 4.1, -4.5, .3), st.g, '#0f4632'); const dryer = model('dryer', 2.7, at(st, 3.9, -9.05, 1.25), st.g, [0, 0, 0]); dryer.inner.rotation.set(-Math.PI / 2, 0, 0); dryer.rotation.y = -.5 * st.s; const lo = V(3.9, -6.6), hi = V(3.9, -4.2);
-      hop(st, B, lo, .5, .4, 2); st.segs.push({ d: 1.7, f: u => V(3.9 + Math.sin(u * 13) * .22, lerp(lo.y, hi.y, .5 - .5 * Math.cos(u * Math.PI * 3)), Z), hit: 7 }); exit(st, hi, 1.3, .7);
-      const ribbons = ['#d9a315', '#0f8f5f', '#ff94bb', '#ffffff', '#d9a315'].map((c, i) => { const g = new T.PlaneGeometry(.13, 3.4, 1, 28).translate(0, 1.7, 0), m = mesh(g, new T.MeshStandardMaterial({ color: c, side: T.DoubleSide, roughness: .5 }), at(st, 3.9 + (i - 2) * .16, -7.75, 1.25), st.g); m.base = g.attributes.position.array.slice(); return m; });
-      st.tick.push((t, time) => { const q = st.segs[2].a, on = smoothstep(t, q - .08, q + .05); ribbons.forEach((m, k) => { const p = m.geometry.attributes.position, b = m.base; for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1], w = y / 3.4; p.setXYZ(i, b[i * 3] + Math.sin(time * 6 + y * 2.2 + k * 1.7) * .34 * w + (k - 2) * .3 * w, y * lerp(.12, .62 + k % 2 * .16, on), Math.cos(time * 5 + y * 2 + k) * .3 * w); } p.needsUpdate = true; }); });
-    },
-    st => { // Moment: say cheese
-      ramp(st); const cy = -4.9; const c = model('camera', 3.9, at(st, 3.8, cy, 1.45), st.g, [0, -.12 * st.s, 0]), top = V(3.8, cy + 2.3);
-      const ph = new T.Group(); st.g.add(ph); mesh(new RoundedBoxGeometry(3.3, 2.75, .07, 2, .03), new T.MeshStandardMaterial({ color: '#fffaf3', roughness: .6 }), null, ph); const pic = mesh(new T.PlaneGeometry(2.96, 2.08), new T.MeshBasicMaterial({ map: tex('../assets/moment.jpg'), toneMapped: false }), V(0, .16, .04), ph, false);
-      hop(st, B, top, .95, .6, 8); const side = V(6.45, cy + .4, 1.9); hop(st, top, side, 1.4, .6); exit(st, side, 0, .75);
-      st.tick.push(t => { const d = t - st.hitAt[1], u = smoothstep(d, .01, .14), q = ring(d); c.scale.set(1 + q * .05, 1 - q * .09, 1); ph.visible = u > 0; ph.position.copy(at(st, 3.8 + u * .15, lerp(cy - .6, cy - 3.3, u), lerp(1.2, 1.9, u))); ph.rotation.set(-.1 * u, 0, -.09 * u * st.s); pic.material.color.setScalar(lerp(.12, 1, smoothstep(d, .05, .17))); st.flash = d > 0 && d < .07 && !calm.matches ? 1 - d / .07 : 0; });
-      st.flashAt = at(st, 3.8, cy, 4);
-    },
-    st => { // Converty: thirty-eight pegs, fifteen lit
-      ramp(st); const pegs = [], rows = [6, 5, 6, 5, 6, 5, 5]; let n = 0; const lit = new Set([0, 2, 4, 6, 9, 11, 13, 16, 18, 20, 23, 26, 28, 31, 35]);
-      rows.forEach((c, r) => { for (let i = 0; i < c; i++) { const x = 3.8 + (i - (c - 1) / 2) * 1.08, y = -3.2 - r * .74, on = lit.has(n++), m = mesh(new T.CylinderGeometry(.13, .13, Z + .1, 20).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: on ? '#fff36b' : '#0b5d55', roughness: .3, emissive: on ? '#ffe11a' : '#000', emissiveIntensity: on ? .55 : 0 }), at(st, x, y, (Z + .1) / 2), st.g); m.ax = x; m.ay = y; pegs.push(m); } });
-      const xs = [0, 1, 0, -1, 0, 1, 2, 1].map(k => 3.8 + k * .54); let a = V(xs[0], -3.2 + .1 + R); hop(st, B, a, .35, .35, 3); for (let r = 1; r < 7; r++) { const b = V(xs[r], -3.2 - r * .74 + .1 + R); hop(st, a, b, .2, .2, r + 3); a = b; } const e = V(5.0, -8.9); fall(st, a, e, .25, 2); exit(st, e, .5, .4);
-      const bot = model('robot', 2.7, at(st, 2.2, -9.2, 1.3), st.g, [0, .25 * st.s, 0]); shelf(st, 2.4, -10.42, 3.2, '#1a1446', 2.2); mesh(new T.TorusGeometry(.5, .09, 10, 40), paint('#1a1446'), at(st, 5.05, -9.4), st.g).rotation.x = Math.PI / 2;
-      st.tick.push((t, time) => { const m = marbleAt(clamp(pS, 6, 6.999)); pegs.forEach(g => { const near = Math.hypot(g.position.x - m.x, g.position.y - (m.y + 6 * H)) < .75 ? 1 : 0; g.scale.x = g.scale.y = lerp(g.scale.x, 1 + near * .7, .25); }); bot.rotation.z = Math.sin(time * 2.4) * .07; bot.position.y = -9.2 + Math.abs(Math.sin(time * 2.4)) * .08; });
+    st => { // BigFood: order up
+      ramp(st); const y = -5.7, bell = model('bell', 3, at(st, 3.9, y, 1.6), st.g, [.1, 0, 0], true); shelf(st, 3.9, y - 1.08, 4.6, '#ffffff', 3.3); const hitP = V(3.9, y + 1.42);
+      hop(st, B, hitP, .8, .5, 9); const side = V(6.35, y + .2, 1.9); hop(st, hitP, side, 1.9, .6); exit(st, side, 0, .4);
+      const waves = [0, 1, 2].map(() => { const m = new T.Mesh(new T.TorusGeometry(1, .035, 8, 72), new T.MeshBasicMaterial({ color: '#fff', transparent: true })); m.position.copy(at(st, 3.9, y + .3, .5)); st.g.add(m); return m; });
+      const tickets = [12, 13, 14, 15, 16, 17].map((n, i) => { const c = Object.assign(document.createElement('canvas'), { width: 256, height: 176 }), x = c.getContext('2d'); x.fillStyle = '#fffaf0'; x.fillRect(0, 0, 256, 176); x.fillStyle = '#3a0c0c'; x.font = '120px "Bagel Fat One",sans-serif'; x.textAlign = 'center'; x.fillText(n, 128, 130); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = mesh(new T.BoxGeometry(1.34, .92, .06), [0, 0, 0, 0, 1, 0].map(f => new T.MeshStandardMaterial(f ? { map: t, roughness: .7 } : { color: '#fffaf0' })), at(st, 1.9 + (i % 3) * 1.6 + .3, -8.05 - (i / 3 | 0) * 1.15, .4), st.g); return m; });
+      st.tick.push(t => { const h = st.hitAt[1], d = t - h, q = .16 * ring(d); bell.scale.set(1 + q * .4, 1 - q, 1 + q * .4); waves.forEach((w, i) => { const u = clamp((d - i * .035) * 4.2, 0, 1); w.visible = u > 0 && u < 1; w.scale.setScalar(1 + u * 3.6); w.material.opacity = (1 - u) * .9; }); tickets.forEach((m, i) => { const u = clamp((d - i * .025) * 9, 0, 1); m.rotation.x = (1 - u) * -1.5; m.rotation.z = Math.sin(u * 9) * (1 - u) * .2; m.scale.setScalar(.001 + smoothstep(u, 0, .5)); }); });
     },
     st => { // cinema
       ramp(st); const py = -4.05, pr = model('projector', 3.3, at(st, 3.9, py, 1.4), st.g, [.12, -.35 * st.s, 0]);
-      ['bulb', 'adam', 'haqq'].forEach((k, i) => { const p = picture(`../assets/${k}.jpg`, 1.72, 3.06, at(st, 3.9, -8.15, .3).add(V((i - 1) * 2.15, 0)), st.g, '#ff3d6e'); const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none', src: `../assets/${k}-loop.mp4` }); v.addEventListener('playing', () => { const t = new T.VideoTexture(v); t.colorSpace = T.SRGBColorSpace; p.face.material.map = t; p.face.material.needsUpdate = true; }, { once: true }); p.video = v; p.face.film = k; screens.push(p); });
-      const beams = screens.map((p, i) => { const from = at(st, 3.9, py - .8, 1.6), to = p.position.clone().add(V(0, 1.3, .3)), l = from.distanceTo(to), m = new T.Mesh(new T.CylinderGeometry(.14, .85, l, 32, 1, true).translate(0, -l / 2, 0), new T.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending })); m.position.copy(from); m.quaternion.setFromUnitVectors(V(0, -1, 0), to.sub(from).normalize()); st.g.add(m); return m; });
+      const reel = reels(st, ['bulb', 'adam', 'haqq'], -8.15, '#ff3d6e', k => `assets/${k}`, k => ['film', k]);
+      const beams = st.screens.map((p, i) => { const from = at(st, 3.9, py - .8, 1.6), to = p.position.clone().add(V(0, 1.3, .3)), l = from.distanceTo(to), m = new T.Mesh(new T.CylinderGeometry(.14, .85, l, 32, 1, true).translate(0, -l / 2, 0), new T.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending })); m.position.copy(from); m.quaternion.setFromUnitVectors(V(0, -1, 0), to.sub(from).normalize()); st.g.add(m); return m; });
       const slot = V(3.9, py + .55); hop(st, B, slot, 1.5, .55, 6); st.segs.push({ d: 1.5, f: () => V(3.9, py - .2, Z - .4), hit: 9 }); const o = V(5.9, py - .4); hop(st, V(5.2, py - .3), o, .3, .15); exit(st, o, .3, .5);
-      st.tick.push((t, time) => { const d = t - st.hitAt[1], on = smoothstep(d, 0, .08), busy = d > 0 && t < st.hitAt[2]; pr.position.x = at(st, 3.9, 0).x + (busy && !calm.matches ? Math.sin(time * 60) * .012 : 0); beams.forEach((b, i) => b.material.opacity = on * (.13 + .03 * Math.sin(time * 17 + i))); screens.forEach((p, i) => { p.face.material.color.setScalar(lerp(.16, 1, smoothstep(d, i * .05, i * .05 + .06))); const play = st.near && !calm.matches; if (play && p.video.paused) p.video.play().catch(() => {}); if (!play && !p.video.paused) p.video.pause(); }); marble.visible = !(busy && t > st.hitAt[1] + .004); });
-      st.leave = () => { marble.visible = true; screens.forEach(p => p.video.pause()); };
+      st.tick.push((t, time) => { const d = t - st.hitAt[1], on = smoothstep(d, 0, .08), busy = d > 0 && t < st.hitAt[2]; pr.position.x = at(st, 3.9, 0).x + (busy && !calm.matches ? Math.sin(time * 60) * .012 : 0); beams.forEach((b, i) => b.material.opacity = on * (.13 + .03 * Math.sin(time * 17 + i))); reel(t, st.hitAt[1]); marble.visible = !(busy && t > st.hitAt[1] + .004); });
+      const off = st.leave; st.leave = () => { off(); marble.visible = true; };
     },
-    st => { // Werkly: the boot
-      ramp(st); picture('../assets/werkly-1.jpg', 2.1, 2.62, at(st, 3.75, -4.55, .3), st.g, '#1a1446'); picture('../assets/werkly-2.jpg', 2.1, 2.62, at(st, 6.3, -4.55, .3), st.g, '#1a1446');
-      const pivot = new T.Group(); pivot.position.copy(at(st, 2.1, -6.25, 1.3)); st.g.add(pivot); model('boot', 3.5, V(.55 * st.s, -1.3, 0), pivot, [0, Math.PI / 2 * st.s, 0]); shelf(st, 4.1, -9.0, 6.2, '#ffffff', 2.3);
-      const land = V(5.15, -9.0 + R); hop(st, B, land, .4, .75, 2); st.segs.push({ d: .75, f: () => land.clone(), hit: 0 }); hop(st, land, V(7.4, -6.6), 1.9, .5, 9); exit(st, V(7.4, -6.6), .2, .6);
-      st.tick.push(t => { const q = st.segs[3], k = q.b; const u = t < k ? -smoothstep(t, q.a, k - .03) * .75 * (1 - smoothstep(t, k - .03, k)) + smoothstep(t, k - .03, k) * .3 : .3 + Math.sin(clamp((t - k) * 6, 0, 1) * Math.PI) * .75 - .3 * clamp((t - k) * 4, 0, 1); pivot.rotation.z = u * st.s; });
+    st => { // earlier apps: four icons and a retriever
+      ramp(st); const tiles = [['vca', 2.2, -4.05], ['ret', 3.6, -4.65], ['inpowr', 5.0, -5.25], ['novo', 6.35, -5.9]].map(([k, x, y], i) => { const g = new T.Group(); g.position.copy(at(st, x, y - .62, Z)); g.y0 = y - .62; st.g.add(g); mesh(new RoundedBoxGeometry(1.24, 1.24, .6, 5, .22), paint('#ffffff'), null, g); const sh = new T.Shape(), a = .56, c = .2; sh.moveTo(-a + c, -a); sh.lineTo(a - c, -a); sh.quadraticCurveTo(a, -a, a, -a + c); sh.lineTo(a, a - c); sh.quadraticCurveTo(a, a, a - c, a); sh.lineTo(-a + c, a); sh.quadraticCurveTo(-a, a, -a, a - c); sh.lineTo(-a, -a + c); sh.quadraticCurveTo(-a, -a, -a + c, -a); const geo = new T.ShapeGeometry(sh), uv = geo.attributes.uv, ps = geo.attributes.position; for (let n = 0; n < uv.count; n++) uv.setXY(n, ps.getX(n) / a / 2 + .5, ps.getY(n) / a / 2 + .5); const f = mesh(geo, new T.MeshBasicMaterial({ map: tex(`assets/apps/${k}-icon.jpg`), toneMapped: false }), V(0, 0, .305), g, false); f.receiveShadow = false; f.act = ['apps', [0, 2, 4, 5][i]]; clicks.push(f); mesh(new T.CylinderGeometry(.09, .09, Z, 10).rotateX(Math.PI / 2), steel, V(0, 0, -Z / 2), g); g.top = V(x, y + R); return g; });
+      const dy = -8.1, dog = model('dog', 3.2, at(st, 2.9, dy, 1.5), st.g, [0, .1 * st.s, 0]); shelf(st, 2.9, dy - 1.6, 4.4, '#ffffff', 2.8); const nose = V(2.9, dy + 1.57 + R, 1.75);
+      let a = B; tiles.forEach((g, i) => { hop(st, a, g.top, i ? .5 : .7, .3, i * 2 + 2); a = g.top; }); hop(st, a, V(4.9, -6.0, 2.7), .7, .25); hop(st, V(4.9, -6.0, 2.7), nose, .15, .22, 9); const side = V(5.8, dy + .4, 2); hop(st, nose, side, 1.5, .55); exit(st, side, 0, .45);
+      st.tick.push((t, time) => { tiles.forEach((g, i) => g.position.y = g.y0 - .16 * ring(t - st.hitAt[1 + i])); const q = .1 * ring(t - st.hitAt[5]); dog.scale.set(1 + q, 1 - q, 1 + q); const m = marble.position; dog.rotation.y = clamp((m.x - at(st, 2.9, 0).x) * .16, -.45, .45); dog.rotation.z = Math.sin(time * 5) * .015; });
     },
     st => { // tea's ready
       ramp(st); const g = new T.Group(); g.position.copy(at(st, 3.9, -8.75, 1.75)); st.g.add(g); const prof = [[0, 0], [.95, 0], [1.02, .1], [.98, .5], [.9, 1.2], [1.0, 2.2], [1.22, 3.1], [1.15, 3.1], [.92, 2.2], [.82, 1.2], [.88, .5], [.86, .26], [0, .26]].map(([x, y]) => new T.Vector2(x, y));
@@ -219,16 +234,31 @@ function start() {
   addEventListener('resize', () => { const keep = p; size(); scrollTo({ top: keep / N * max, behavior: 'instant' }); read(); });
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calm.matches) { mx = e.clientX / vw * 2 - 1; my = e.clientY / vh * 2 - 1; document.body.style.cursor = pick(e) ? 'pointer' : ''; } });
   document.addEventListener('visibilitychange', () => gl.setAnimationLoop(document.hidden ? null : frame));
-  const ray = new T.Raycaster(), pick = e => { if (cur !== 7 || e.target.closest?.('a,button,.card,dialog')) return; ray.setFromCamera(new T.Vector2(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2), cam); return ray.intersectObjects(screens.map(s => s.face))[0]?.object.film; };
-  addEventListener('click', e => { const f = pick(e); if (f) play(f); const a = e.target.closest('a[href^="#"]'), menu = $('details'); if (menu.open && !e.target.closest('summary')) menu.open = false; if (a) { e.preventDefault(); history.replaceState(null, '', a.hash); go(sections.findIndex(s => '#' + s.id === a.hash), true); } });
+  const ray = new T.Raycaster(), pick = e => { if (e.target.closest?.('a,button,.card,dialog')) return; ray.setFromCamera(new T.Vector2(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2), cam); return ray.intersectObjects(clicks.filter(o => { let g = o; while (g.parent !== world) g = g.parent; return g.visible; }))[0]?.object.act; };
+  addEventListener('click', e => { const f = pick(e); if (f) f[0] === 'film' ? play(f[1]) : show(...f); const a = e.target.closest('a[href^="#"]'), menu = $('details'); if (menu.open && !e.target.closest('summary')) menu.open = false; if (a) { e.preventDefault(); history.replaceState(null, '', a.hash); go(sections.findIndex(s => '#' + s.id === a.hash), true); } });
   addEventListener('keydown', e => { if (e.key === 'Escape') $('details').open = false; });
   document.addEventListener('focusin', e => { const c = e.target.closest('.card'); if (c && e.target.matches(':focus-visible')) go(cards.indexOf(c)); });
 }
 
+// ---- galleries: more of a project than the wall can hold ----
+const img = (src, cap, href) => ({ src, cap, href }), GALLERY = {
+  goodjob: ['Inside the Goodjob app', 'One app for both sides of a shift: the business that needs staff, and the person who wants the hours.', [2, 3, 4, 5, 6].map((n, i) => img(`assets/goodjob/store${n}.jpg`, ['A business sees every shift it posted and where each one stands.', 'Workers apply. Each shows a rating, a rate and shifts completed.', 'A worker sees the area, the hours, the pay and any bonus, then applies.', 'The business checks a profile and accepts it in one tap.', 'The worker’s home: next shift, route and earnings.'][i]))],
+  werkly: ['Werkly ads', 'Ads for my own brand, in Tunisian Arabic, all AI-generated.', [img('assets/werkly/pros.mp4', '“Why do foreign crews always look professional?”'), img('assets/werkly/nails.mp4', 'Safety boots, against a bed of nails.'), img('assets/werkly/wood.mp4', '“Where did you get that outfit?”'), img('assets/werkly/trades.mp4', 'One outfit, every trade.'), img('assets/werkly/ad1.jpg', '“Clients see your workers before they see your work.”'), img('assets/werkly/ad3.jpg', 'Before and after: one team, one outfit.'), img('assets/werkly/ad2.jpg', '“Clients see you before they see the car.”'), img('assets/werkly/ad4.jpg', 'The full pack, from shoulder to shoe.')]],
+  apps: ['Earlier apps', 'I also worked on Birre&Co for iOS and Android, built an Android social network for pets, and made a real-time health monitor for phone and smartwatch as my engineering capstone.', [img('assets/apps/vca1.jpg', 'myVCA, for pet owners. I rewrote it in Flutter at nventive.', 'https://apps.apple.com/us/app/myvca/id1172429469'), img('assets/apps/vca3.jpg', 'Booking a visit in myVCA.'), img('assets/apps/ret0.jpg', 'VCA Retriever+, for hospital teams. I led its redesign and new features.', 'https://apps.apple.com/us/app/vca-retriever/id6444053442'), img('assets/apps/ret3.jpg', 'A patient’s medical history in VCA Retriever+.'), img('assets/apps/inpowr0.jpg', 'inpowr, for well-being at work. New features and fixes at Logient.', 'https://apps.apple.com/ca/app/inpowr-self-management/id1308649724'), img('assets/apps/novo2.jpg', 'Être en santé, by Novo SST. New features and fixes at Logient.', 'https://apps.apple.com/ca/app/être-en-santé/id1517928108')]],
+};
+const wall = $('.gallery'), strip = $('.strip');
+function show(k, at = 0) {
+  const [title, text, items] = GALLERY[k]; $('h2', wall).textContent = title; $('p', wall).textContent = text;
+  strip.replaceChildren(...items.map(o => { const f = document.createElement('figure'), c = document.createElement('figcaption'), v = o.src.endsWith('.mp4'), m = document.createElement(v ? 'video' : 'img'); if (v) Object.assign(m, { controls: true, playsInline: true, preload: 'none', poster: o.src.replace('.mp4', '.jpg') }); else m.alt = o.cap; m.src = o.src; if (v) { m.setAttribute('aria-label', o.cap); m.addEventListener('play', () => $$('video', strip).forEach(x => x !== m && x.pause())); } c.textContent = o.cap; if (o.href) { const a = Object.assign(document.createElement('a'), { href: o.href, target: '_blank', rel: 'noopener', textContent: 'App Store' }); c.append(' ', a); } f.append(m, c); return f; }));
+  wall.showModal(); strip.scrollLeft = at ? strip.children[at].offsetLeft - strip.offsetLeft : 0;
+}
+$$('[data-gallery]').forEach(b => b.addEventListener('click', () => show(b.dataset.gallery)));
+$('.close', wall).addEventListener('click', () => wall.close()); wall.addEventListener('click', e => { if (e.target === wall) wall.close(); }); wall.addEventListener('close', () => { if (!wall.open) strip.replaceChildren(); });
+
 // ---- film player ----
 const FILMS = { bulb: ['The Light Bulb', 'A one-minute 3D cartoon short. A small guide climbs inside a bulb to show why the classic one is really a heater.'], adam: ['Adam Hale', 'An invented presenter, 56, who gives practical advice on discipline into a microphone clipped to a wooden spoon. He does not exist.'], haqq: ['حق التربية', 'The first 45 seconds of a four-minute cartoon in Tunisian Darija. A father asks his son for 100 dinars a month, and keeps a ledger.'] };
-const dlg = $('dialog'), film = $('video', dlg);
-function play(k) { $('h2', dlg).textContent = FILMS[k][0]; $('p', dlg).textContent = FILMS[k][1]; film.poster = `../assets/${k}.jpg`; film.src = `../assets/${k}.mp4`; dlg.showModal(); film.play().catch(() => {}); }
+const dlg = $('.player'), film = $('video', dlg);
+function play(k) { $('h2', dlg).textContent = FILMS[k][0]; $('p', dlg).textContent = FILMS[k][1]; film.poster = `assets/${k}.jpg`; film.src = `assets/${k}.mp4`; dlg.showModal(); film.play().catch(() => {}); }
 $$('[data-film]').forEach(b => b.addEventListener('click', () => play(b.dataset.film)));
-$('.close').addEventListener('click', () => dlg.close()); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+$('.close', dlg).addEventListener('click', () => dlg.close()); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 dlg.addEventListener('close', () => { film.pause(); film.removeAttribute('src'); film.load(); });
