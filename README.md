@@ -6,8 +6,6 @@ Portfolio of Safwane Ettih, live at <https://safwaneettih.github.io>. One marble
 - After editing `src/`, run `npm install && npm run build` to rebuild `machine.js`.
 - `assets/` holds the models, videos and screenshots.
 
-## Rue Safwane
+`resume/` is the résumé, plain HTML with its own `style.css` and `resume.js` (the rail and marble). It prints as a clean document.
 
-`street/` is the first version, a street you walk from dawn to midnight, at <https://safwaneettih.github.io/street/>. Edit `street/build.mjs`, then run `node street/build.mjs`.
-
-`machine/` only redirects old links to the main page.
+`machine/` and `street/` only redirect old links.

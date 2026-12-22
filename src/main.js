@@ -1,5 +1,4 @@
-// old links into the street version keep working
-if (['#resume', '#taxiphone', '#cinema'].includes(location.hash)) location.replace('street/' + location.hash);
+if (location.hash === '#resume') location.replace('resume/'); // an old link
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
