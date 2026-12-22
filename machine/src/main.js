@@ -1,0 +1,234 @@
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+import { Font } from 'three/addons/loaders/FontLoader.js';
+T.Cache.enabled = true;
+import letters from './letters.json';
+
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const V = (x, y, z = 0) => new T.Vector3(x, y, z), { clamp, lerp, smoothstep } = T.MathUtils, TAU = Math.PI * 2;
+const sections = $$('section'), N = sections.length, cards = sections.map(s => $('.card', s));
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const Z = 1.25, R = .42; // the marble's lane in front of the wall, and its radius
+
+//            wall       disc       rails
+const LOOK = [['#ffc928', '#ffb30a', '#2340e8'], ['#2b4af0', '#1c37cf', '#ff6b3d'], ['#ff6444', '#ec4526', '#ffe39a'], ['#ffb5d0', '#ff94bb', '#7b1fa2'], ['#bfe8cf', '#97d6b1', '#d9a315'],
+  ['#75203a', '#93304c', '#ffcfa8'], ['#1fc7ae', '#12ad95', '#1a1446'], ['#1d1042', '#2f1c66', '#ff3d6e'], ['#ff9d26', '#f48508', '#1a1446'], ['#cf2a2c', '#b01d22', '#ffe39a']];
+
+let gl;
+try { gl = new T.WebGLRenderer({ canvas: $('canvas'), antialias: true, powerPreference: 'high-performance' }); } catch { document.documentElement.classList.add('flat'); }
+if (gl) start();
+
+function start() {
+  document.documentElement.classList.add('live');
+  gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
+  gl.toneMapping = T.NoToneMapping;
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(36, 1, .1, 120);
+  scene.environment = new T.PMREMGenerator(gl).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .5;
+  const sun = new T.DirectionalLight('#fff6ea', 2.05); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 5;
+  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 15, bottom: -15, near: 1, far: 50 }); scene.add(sun, sun.target);
+  const flash = new T.PointLight('#fff', 0, 30, 1.2); scene.add(flash);
+
+  // ---- materials and small builders ----
+  const paint = (c, o = {}) => new T.MeshPhysicalMaterial({ color: c, roughness: .38, clearcoat: .55, clearcoatRoughness: .25, ...o });
+  const matte = c => new T.MeshPhysicalMaterial({ color: c, roughness: 1, specularIntensity: 0 });
+  const steel = new T.MeshStandardMaterial({ color: '#e9edf4', metalness: 1, roughness: .22 });
+  const mesh = (g, m, p, parent, cast = true) => { const o = new T.Mesh(g, m); if (p) o.position.copy(p); o.castShadow = cast; o.receiveShadow = true; parent?.add(o); return o; };
+  const tex = (url) => { const t = new T.TextureLoader().load(url); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const picture = (url, w, h, p, parent, frame, u = 1, v = 1) => { // framed image on the wall
+    const g = new T.Group(); g.position.copy(p); parent.add(g); mesh(new RoundedBoxGeometry(w + .3, h + .3, .22, 3, .08), paint(frame), null, g);
+    const t = tex(url); t.repeat.set(u, v); t.offset.y = 1 - v; const m = mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, toneMapped: false }), V(0, 0, .115), g, false); m.receiveShadow = false; g.face = m; return g;
+  };
+  const ring = d => d < 0 ? 0 : Math.exp(-d * 26) * Math.cos(d * 95); // a struck thing settling, driven by scroll distance
+
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); let queue = Promise.resolve();
+  function model(name, size, p, parent, rot = [0, 0, 0], shiny = false) {
+    const g = new T.Group(); g.position.copy(p); g.rotation.set(...rot); g.born = 0; parent.add(g); const inner = new T.Group(); inner.scale.setScalar(.001); g.add(inner); g.inner = inner;
+    queue = queue.then(() => loader.loadAsync(`assets/${name}.glb`)).then(({ scene: s }) => {
+      const b = new T.Box3().setFromObject(s); s.position.sub(b.getCenter(V(0, 0)));
+      s.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const m = o.material; m.metalnessMap = null; m.metalness = shiny ? .75 : 0; m.roughnessMap = null; m.roughness = shiny ? .22 : .34; if (!shiny) m.color.setScalar(1.35); m.envMapIntensity = 1.15; } });
+      inner.add(s); g.born = performance.now(); g.size = size; popping.add(g);
+    }).catch(() => {}); return g;
+  }
+  const popping = new Set();
+
+  // ---- the world. Rebuilt only when the page flips between wide and tall. ----
+  let tallW = 12, world, stations, tall, H, marbleAt, hits, screens;
+  function build() {
+    if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose(); }); }
+    world = new T.Group(); scene.add(world); stations = []; hits = []; screens = []; H = tall ? tallW / cam.aspect + .15 : 12; const W = tall ? 1.7 + .07 * H : 1.2;
+    LOOK.forEach(([wall, disc, rail], i) => {
+      const s = i % 2 ? -1 : 1, g = new T.Group(); g.position.y = -i * H; world.add(g);
+      const up = i ? 0 : 14, down = i === N - 1 ? 14 : 0; mesh(new T.BoxGeometry(60, H + up + down, 1), matte(wall), V(0, -H / 2 + W + (up - down) / 2, -.5 - (i % 2) * .22), g, true);
+      if (i) mesh(new T.CylinderGeometry(3.7, 3.7, .24, 72).rotateX(Math.PI / 2), matte(disc), V(s * 3.7, -6, .04), g);
+      const st = { g, s, i, segs: [], tick: [], rail, disc }; stations.push(st); BUILD[i](st);
+      const total = st.segs.reduce((a, b) => a + b.d, 0); let a = 0; st.segs.forEach(q => { q.a = a / total; a += q.d; q.b = a / total; });
+      st.hitAt = st.segs.filter(q => q.hit != null).map(q => q.b); st.segs.forEach(q => q.hit != null && hits.push({ p: i + q.b, n: q.hit }));
+    });
+    marbleAt = p => { const i = clamp(Math.floor(p), 0, N - 1), st = stations[i], t = clamp(p - i, 0, 1), q = st.segs.find(q => t <= q.b) || st.segs.at(-1), v = q.f(clamp((t - q.a) / (q.b - q.a), 0, 1)); v.x *= st.s; v.y -= i * H; return v; };
+  }
+  // path pieces, in "object side is +x" coordinates
+  const roll = (st, a, b, d, sag = .3) => st.segs.push({ d, f: u => { const e = lerp(u, u * u, .45); return V(lerp(a.x, b.x, e), lerp(a.y, b.y, e) - sag * Math.sin(Math.PI * e), Z); } });
+  const hop = (st, a, b, h, d, hit) => st.segs.push({ d, hit, f: u => V(lerp(a.x, b.x, u), lerp(a.y, b.y, u) + h * 4 * u * (1 - u), lerp(a.z || Z, b.z || Z, u)) });
+  const fall = (st, a, b, d, hit) => st.segs.push({ d, hit, f: u => V(lerp(a.x, b.x, u), lerp(a.y, b.y, u * u), lerp(a.z || Z, b.z || Z, u)) });
+  function rails(st, a, b, sag = .3, lip = true) {
+    const pts = []; if (lip) pts.push(V(a.x - .52, a.y + .75), V(a.x - .5, a.y + .3)); for (let i = 0; i <= 24; i++) { const e = i / 24; pts.push(V(lerp(a.x, b.x, e), lerp(a.y, b.y, e) - sag * Math.sin(Math.PI * e) - .4)); }
+    const m = paint(st.rail); for (const z of [-.27, .27]) { const c = new T.CatmullRomCurve3(pts.map(p => V(p.x * st.s, p.y, Z + z))); mesh(new T.TubeGeometry(c, 90, .085, 10), m, null, st.g); for (const e of [pts[0], pts.at(-1)]) mesh(new T.SphereGeometry(.13, 16, 12), m, V(e.x * st.s, e.y, Z + z), st.g); }
+    for (const e of [.1, .5, .9]) { const x = lerp(a.x, b.x, e) * st.s, y = lerp(a.y, b.y, e) - sag * Math.sin(Math.PI * e) - .52; mesh(new T.CylinderGeometry(.07, .07, Z + .3, 10).rotateX(Math.PI / 2), steel, V(x, y, (Z + .3) / 2), st.g); mesh(new T.BoxGeometry(.12, .12, .74), steel, V(x, y + .02, Z), st.g); }
+  }
+  const A = V(-5.2, 0), B = V(2.3, -2.1); // every ramp's start and end
+  const ramp = (st, d = 1.5) => { fall(st, V(-5.2, .35), A, .06, 0); roll(st, A, B, d); rails(st, A, B); };
+  const exit = (st, from, h = 0, d = .5) => { const to = V(5.2, -H + .35); h ? hop(st, from, to, h, d) : fall(st, from, to, d); };
+  const shelf = (st, x, y, w, c, d = 1.7) => mesh(new RoundedBoxGeometry(w, .34, d, 3, .1), paint(c), V(x * st.s, y - .17, d / 2), st.g);
+  const at = (st, x, y, z = Z) => V(x * st.s, y, z);
+
+  const soft = (() => { const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+
+  const BUILD = [
+    st => { // the name is a xylophone
+      const font = new Font(letters), blue = [paint('#2340e8'), paint('#1a2fb8')], pink = [paint('#ff3d6e'), paint('#d8245a')];
+      const row = (txt, x, y, width, mats) => { const out = []; let pen = 0; const geos = [...txt].map(c => { const g = new TextGeometry(c, { font, size: 1, depth: .3, curveSegments: 10, bevelEnabled: true, bevelThickness: .06, bevelSize: .03, bevelSegments: 5 }); g.computeBoundingBox(); const b = g.boundingBox, o = { g, x: pen - b.min.x, w: b.max.x - b.min.x, top: b.max.y, bot: b.min.y }; pen += o.w + .045; return o; }), k = width / pen;
+        geos.forEach(o => { const m = mesh(o.g, mats, V(x + o.x * k, y - o.bot * k, Z - .18 * k), st.g); m.scale.setScalar(k); out.push({ m, y0: m.position.y, x: x + (o.x + o.g.boundingBox.min.x + o.w / 2) * k, top: y + (o.top - o.bot) * k }); }); return out; };
+      const y1 = -3.05, one = row('SAFWANE', -4.05, y1, 9.5, blue), y2 = y1 - 3.0, two = row('ETTIH', -4.05, y2, 6.2, pink);
+      shelf(st, -.45, y1, 14.6, '#ffffff'); shelf(st, -1, y2, 7.4, '#ffffff');
+      const top = one[0].top, px = -4.95; mesh(new T.CylinderGeometry(.42, .5, top - y1, 32), paint('#ff3d6e'), V(px, (top + y1) / 2, Z), st.g);
+      mesh(new RoundedBoxGeometry(1.6, .8, 1.5, 3, .12), paint('#2340e8'), V(-6.5, y1 + .4, 1), st.g);
+      const cat = model('cat', 2.7, V(-6.5, y1 + 2.13, 1.1), st.g, [0, .5, 0]); const eyes = [-1, 1].map(e => { const o = mesh(new T.SphereGeometry(.078, 24, 16), paint('#ffd61f', { roughness: .15 }), V(e * .125, .18, .215), cat.inner, false); const pu = mesh(new T.SphereGeometry(.05, 20, 14), paint('#07070c', { roughness: .1 }), V(0, 0, .04), o, false); pu.scale.set(.62, 1, .8); o.pu = pu; return o; });
+      const m0 = V(px, top + R), pts = [m0, ...one.map(l => V(l.x, l.top + R)), V(6.0, y1 + R + .02)];
+      st.segs.push({ d: .5, f: () => m0.clone() }); for (let i = 0; i < 8; i++) hop(st, pts[i], pts[i + 1], i === 7 ? .25 : .75 + i * .05, .34, i + 1);
+      hop(st, pts[8], V(6.9, y1 + R), .12, .12); fall(st, V(6.9, y1 + R), V(5.2, -H + .35), .5);
+      st.tick.push((t, time) => { one.forEach((l, i) => l.m.position.y = l.y0 - .3 * ring(t - st.hitAt[i])); const tap = Math.sin(clamp(t / st.segs[0].b, 0, 1) * Math.PI); cat.rotation.set(tap * .1, .5 + tap * .55, -tap * .22);
+        const b = Math.sin(time * .9) > .985 ? .1 : 1, m = cat.inner.worldToLocal(marble.position.clone()).normalize(); eyes.forEach(e => { e.scale.y = b; e.pu.position.set(m.x * .034, m.y * .034, .036); }); });
+    },
+    st => { // Goodjob: a hard hat as a funnel
+      ramp(st); const tilt = .62, c = V(3.7, -4.5, 1.75), hat = model('hat', 3.7, at(st, c.x, c.y - .1, c.z), st.g); hat.inner.rotation.z = Math.PI; const spun = new T.Euler(tilt, 0, 0);
+      const swirl = u => { const r = lerp(1.32, .12, u ** 1.3), th = Math.PI + u * TAU * 3.25, v = V(r * Math.cos(th), .62 - u * .95, r * Math.sin(th)).applyEuler(spun); return v.add(c); };
+      hop(st, B, swirl(0), .35, .3, 3); st.segs.push({ d: 1.5, f: swirl, hit: 1 }); const f1 = V(3.7, -8.4), f2 = V(4.9, -8.9); fall(st, swirl(1), f1, .4, 5); roll(st, f1, f2, .25, .05); rails(st, V(3.3, -8.3), V(4.8, -8.9), .05, false); exit(st, f2, 0, .35);
+      st.tick.push(t => { const a = st.segs[3].a; hat.rotation.set(tilt, 0, 0); hat.inner.rotation.y = clamp((t - a) / .5, 0, 1) * 2.4; });
+    },
+    st => { // BigFood: order up
+      ramp(st); const y = -5.7, bell = model('bell', 3, at(st, 3.9, y, 1.6), st.g, [.1, 0, 0], true); shelf(st, 3.9, y - 1.08, 4.6, '#ffffff', 3.3); const hitP = V(3.9, y + 1.42);
+      hop(st, B, hitP, .8, .5, 9); const side = V(6.35, y + .2, 1.9); hop(st, hitP, side, 1.9, .6); exit(st, side, 0, .4);
+      const waves = [0, 1, 2].map(() => { const m = new T.Mesh(new T.TorusGeometry(1, .035, 8, 72), new T.MeshBasicMaterial({ color: '#fff', transparent: true })); m.position.copy(at(st, 3.9, y + .3, .5)); st.g.add(m); return m; });
+      const tickets = [12, 13, 14, 15, 16, 17].map((n, i) => { const c = Object.assign(document.createElement('canvas'), { width: 256, height: 176 }), x = c.getContext('2d'); x.fillStyle = '#fffaf0'; x.fillRect(0, 0, 256, 176); x.fillStyle = '#3a0c0c'; x.font = '120px "Bagel Fat One",sans-serif'; x.textAlign = 'center'; x.fillText(n, 128, 130); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = mesh(new T.BoxGeometry(1.34, .92, .06), [0, 0, 0, 0, 1, 0].map(f => new T.MeshStandardMaterial(f ? { map: t, roughness: .7 } : { color: '#fffaf0' })), at(st, 1.9 + (i % 3) * 1.6 + .3, -8.05 - (i / 3 | 0) * 1.15, .4), st.g); return m; });
+      st.tick.push(t => { const h = st.hitAt[1], d = t - h, q = .16 * ring(d); bell.scale.set(1 + q * .4, 1 - q, 1 + q * .4); waves.forEach((w, i) => { const u = clamp((d - i * .035) * 4.2, 0, 1); w.visible = u > 0 && u < 1; w.scale.setScalar(1 + u * 3.6); w.material.opacity = (1 - u) * .9; }); tickets.forEach((m, i) => { const u = clamp((d - i * .025) * 9, 0, 1); m.rotation.x = (1 - u) * -1.5; m.rotation.z = Math.sin(u * 9) * (1 - u) * .2; m.scale.setScalar(.001 + smoothstep(u, 0, .5)); }); });
+    },
+    st => { // Minoumine: a moon to rock in, forty weeks around it
+      ramp(st); const o = V(3.7, -5), ri = 1.95, sh = new T.Shape(); const dg = Math.PI / 180; sh.absarc(0, 0, 2.55, 139 * dg, 401 * dg, false); sh.absarc(0, .9, 2.05, 22 * dg, 158 * dg - TAU, true); sh.closePath();
+      const moon = new T.Group(); moon.position.copy(at(st, o.x, o.y, Z)); st.g.add(moon); mesh(new T.ExtrudeGeometry(sh, { depth: .9, bevelEnabled: true, bevelSize: .14, bevelThickness: .16, bevelSegments: 8, curveSegments: 64 }).translate(0, 0, -.45), paint('#e2347f'), null, moon);
+      const swing = u => { const amp = 1.12 * (1 - u * .42), th = -Math.cos(u * Math.PI * 3) * (u > .8 ? lerp(amp, 1.2, (u - .8) * 5) : amp), r = ri - R + .02; return { th, v: V(o.x + Math.sin(th) * r, o.y + .9 - Math.cos(th) * r, Z) }; };
+      hop(st, B, swing(0).v, .15, .2, 4); st.segs.push({ d: 1.6, f: u => swing(u).v, hit: 6 }); const out = V(6.7, -4.6, 2.7); hop(st, swing(1).v, out, 1.7, .4); exit(st, out, 0, .4);
+      const off = new T.Color('#ff7fae'), on = new T.Color('#fffbe0'), bulbs = Array.from({ length: 40 }, (_, i) => { const th = -Math.PI / 2 + (i + .5) / 40 * TAU, m = mesh(new T.SphereGeometry(.14, 16, 12), new T.MeshStandardMaterial({ color: off, roughness: .3, emissive: '#ffd970', emissiveIntensity: 0 }), at(st, o.x + Math.sin(th) * 3.32, -6 - Math.cos(th) * 3.32, .28), st.g, false); return m; });
+      st.tick.push(t => { const q = st.segs[3], u = clamp((t - q.a) / (q.b - q.a), 0, 1); moon.rotation.z = -swing(u).th * .3 * st.s * -1; bulbs.forEach((b, i) => { const k = smoothstep(t * 46 - 4, i, i + 1); b.material.color.lerpColors(off, on, k); b.material.emissiveIntensity = k * .9; }); });
+    },
+    st => { // Glow & Co: hovering on warm air
+      ramp(st); picture('../assets/glow.jpg', 4.9, 3.45, at(st, 4.1, -4.5, .3), st.g, '#0f4632'); const dryer = model('dryer', 2.7, at(st, 3.9, -9.05, 1.25), st.g, [0, 0, 0]); dryer.inner.rotation.set(-Math.PI / 2, 0, 0); dryer.rotation.y = -.5 * st.s; const lo = V(3.9, -6.6), hi = V(3.9, -4.2);
+      hop(st, B, lo, .5, .4, 2); st.segs.push({ d: 1.7, f: u => V(3.9 + Math.sin(u * 13) * .22, lerp(lo.y, hi.y, .5 - .5 * Math.cos(u * Math.PI * 3)), Z), hit: 7 }); exit(st, hi, 1.3, .7);
+      const ribbons = ['#d9a315', '#0f8f5f', '#ff94bb', '#ffffff', '#d9a315'].map((c, i) => { const g = new T.PlaneGeometry(.13, 3.4, 1, 28).translate(0, 1.7, 0), m = mesh(g, new T.MeshStandardMaterial({ color: c, side: T.DoubleSide, roughness: .5 }), at(st, 3.9 + (i - 2) * .16, -7.75, 1.25), st.g); m.base = g.attributes.position.array.slice(); return m; });
+      st.tick.push((t, time) => { const q = st.segs[2].a, on = smoothstep(t, q - .08, q + .05); ribbons.forEach((m, k) => { const p = m.geometry.attributes.position, b = m.base; for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1], w = y / 3.4; p.setXYZ(i, b[i * 3] + Math.sin(time * 6 + y * 2.2 + k * 1.7) * .34 * w + (k - 2) * .3 * w, y * lerp(.12, .62 + k % 2 * .16, on), Math.cos(time * 5 + y * 2 + k) * .3 * w); } p.needsUpdate = true; }); });
+    },
+    st => { // Moment: say cheese
+      ramp(st); const cy = -4.9; const c = model('camera', 3.9, at(st, 3.8, cy, 1.45), st.g, [0, -.12 * st.s, 0]), top = V(3.8, cy + 2.3);
+      const ph = new T.Group(); st.g.add(ph); mesh(new RoundedBoxGeometry(3.3, 2.75, .07, 2, .03), new T.MeshStandardMaterial({ color: '#fffaf3', roughness: .6 }), null, ph); const pic = mesh(new T.PlaneGeometry(2.96, 2.08), new T.MeshBasicMaterial({ map: tex('../assets/moment.jpg'), toneMapped: false }), V(0, .16, .04), ph, false);
+      hop(st, B, top, .95, .6, 8); const side = V(6.45, cy + .4, 1.9); hop(st, top, side, 1.4, .6); exit(st, side, 0, .75);
+      st.tick.push(t => { const d = t - st.hitAt[1], u = smoothstep(d, .01, .14), q = ring(d); c.scale.set(1 + q * .05, 1 - q * .09, 1); ph.visible = u > 0; ph.position.copy(at(st, 3.8 + u * .15, lerp(cy - .6, cy - 3.3, u), lerp(1.2, 1.9, u))); ph.rotation.set(-.1 * u, 0, -.09 * u * st.s); pic.material.color.setScalar(lerp(.12, 1, smoothstep(d, .05, .17))); st.flash = d > 0 && d < .07 && !calm.matches ? 1 - d / .07 : 0; });
+      st.flashAt = at(st, 3.8, cy, 4);
+    },
+    st => { // Converty: thirty-eight pegs, fifteen lit
+      ramp(st); const pegs = [], rows = [6, 5, 6, 5, 6, 5, 5]; let n = 0; const lit = new Set([0, 2, 4, 6, 9, 11, 13, 16, 18, 20, 23, 26, 28, 31, 35]);
+      rows.forEach((c, r) => { for (let i = 0; i < c; i++) { const x = 3.8 + (i - (c - 1) / 2) * 1.08, y = -3.2 - r * .74, on = lit.has(n++), m = mesh(new T.CylinderGeometry(.13, .13, Z + .1, 20).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: on ? '#fff36b' : '#0b5d55', roughness: .3, emissive: on ? '#ffe11a' : '#000', emissiveIntensity: on ? .55 : 0 }), at(st, x, y, (Z + .1) / 2), st.g); m.ax = x; m.ay = y; pegs.push(m); } });
+      const xs = [0, 1, 0, -1, 0, 1, 2, 1].map(k => 3.8 + k * .54); let a = V(xs[0], -3.2 + .1 + R); hop(st, B, a, .35, .35, 3); for (let r = 1; r < 7; r++) { const b = V(xs[r], -3.2 - r * .74 + .1 + R); hop(st, a, b, .2, .2, r + 3); a = b; } const e = V(5.0, -8.9); fall(st, a, e, .25, 2); exit(st, e, .5, .4);
+      const bot = model('robot', 2.7, at(st, 2.2, -9.2, 1.3), st.g, [0, .25 * st.s, 0]); shelf(st, 2.4, -10.42, 3.2, '#1a1446', 2.2); mesh(new T.TorusGeometry(.5, .09, 10, 40), paint('#1a1446'), at(st, 5.05, -9.4), st.g).rotation.x = Math.PI / 2;
+      st.tick.push((t, time) => { const m = marbleAt(clamp(pS, 6, 6.999)); pegs.forEach(g => { const near = Math.hypot(g.position.x - m.x, g.position.y - (m.y + 6 * H)) < .75 ? 1 : 0; g.scale.x = g.scale.y = lerp(g.scale.x, 1 + near * .7, .25); }); bot.rotation.z = Math.sin(time * 2.4) * .07; bot.position.y = -9.2 + Math.abs(Math.sin(time * 2.4)) * .08; });
+    },
+    st => { // cinema
+      ramp(st); const py = -4.05, pr = model('projector', 3.3, at(st, 3.9, py, 1.4), st.g, [.12, -.35 * st.s, 0]);
+      ['bulb', 'adam', 'haqq'].forEach((k, i) => { const p = picture(`../assets/${k}.jpg`, 1.72, 3.06, at(st, 3.9, -8.15, .3).add(V((i - 1) * 2.15, 0)), st.g, '#ff3d6e'); const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none', src: `../assets/${k}-loop.mp4` }); v.addEventListener('playing', () => { const t = new T.VideoTexture(v); t.colorSpace = T.SRGBColorSpace; p.face.material.map = t; }, { once: true }); p.video = v; p.face.film = k; screens.push(p); });
+      const beams = screens.map((p, i) => { const from = at(st, 3.9, py - .8, 1.6), to = p.position.clone().add(V(0, 1.3, .3)), l = from.distanceTo(to), m = new T.Mesh(new T.CylinderGeometry(.14, .85, l, 32, 1, true).translate(0, -l / 2, 0), new T.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending })); m.position.copy(from); m.quaternion.setFromUnitVectors(V(0, -1, 0), to.sub(from).normalize()); st.g.add(m); return m; });
+      const slot = V(3.9, py + .55); hop(st, B, slot, 1.5, .55, 6); st.segs.push({ d: 1.5, f: () => V(3.9, py - .2, Z - .4), hit: 9 }); const o = V(5.9, py - .4); hop(st, V(5.2, py - .3), o, .3, .15); exit(st, o, .3, .5);
+      st.tick.push((t, time) => { const d = t - st.hitAt[1], on = smoothstep(d, 0, .08), busy = d > 0 && t < st.hitAt[2]; pr.position.x = at(st, 3.9, 0).x + (busy && !calm.matches ? Math.sin(time * 60) * .012 : 0); beams.forEach((b, i) => b.material.opacity = on * (.13 + .03 * Math.sin(time * 17 + i))); screens.forEach((p, i) => { p.face.material.color.setScalar(lerp(.16, 1, smoothstep(d, i * .05, i * .05 + .06))); const play = st.near && !calm.matches; if (play && p.video.paused) p.video.play().catch(() => {}); if (!play && !p.video.paused) p.video.pause(); }); marble.visible = !(busy && t > st.hitAt[1] + .004); });
+      st.leave = () => { marble.visible = true; screens.forEach(p => p.video.pause()); };
+    },
+    st => { // Werkly: the boot
+      ramp(st); picture('../assets/werkly-1.jpg', 2.1, 2.62, at(st, 3.75, -4.55, .3), st.g, '#1a1446'); picture('../assets/werkly-2.jpg', 2.1, 2.62, at(st, 6.3, -4.55, .3), st.g, '#1a1446');
+      const pivot = new T.Group(); pivot.position.copy(at(st, 2.1, -6.25, 1.3)); st.g.add(pivot); model('boot', 3.5, V(.55 * st.s, -1.3, 0), pivot, [0, Math.PI / 2 * st.s, 0]); shelf(st, 4.1, -9.0, 6.2, '#ffffff', 2.3);
+      const land = V(5.15, -9.0 + R); hop(st, B, land, .4, .75, 2); st.segs.push({ d: .75, f: () => land.clone(), hit: 0 }); hop(st, land, V(7.4, -6.6), 1.9, .5, 9); exit(st, V(7.4, -6.6), .2, .6);
+      st.tick.push(t => { const q = st.segs[3], k = q.b; const u = t < k ? -smoothstep(t, q.a, k - .03) * .75 * (1 - smoothstep(t, k - .03, k)) + smoothstep(t, k - .03, k) * .3 : .3 + Math.sin(clamp((t - k) * 6, 0, 1) * Math.PI) * .75 - .3 * clamp((t - k) * 4, 0, 1); pivot.rotation.z = u * st.s; });
+    },
+    st => { // tea's ready
+      ramp(st); const g = new T.Group(); g.position.copy(at(st, 3.9, -8.75, 1.75)); st.g.add(g); const prof = [[0, 0], [.95, 0], [1.02, .1], [.98, .5], [.9, 1.2], [1.0, 2.2], [1.22, 3.1], [1.15, 3.1], [.92, 2.2], [.82, 1.2], [.88, .5], [.86, .26], [0, .26]].map(([x, y]) => new T.Vector2(x, y));
+      const smooth = new T.SplineCurve(prof.slice(2, 7)).getPoints(30), inner = new T.SplineCurve(prof.slice(7, 12)).getPoints(30), glass = mesh(new T.LatheGeometry([...prof.slice(0, 2), ...smooth, ...inner, prof[12]], 72), new T.MeshPhysicalMaterial({ color: '#fff', transparent: true, opacity: .26, roughness: .04, clearcoat: 1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 2.2 }), null, g); glass.renderOrder = 3; glass.receiveShadow = false;
+      const tea = mesh(new T.CylinderGeometry(1.02, .84, 2.15, 64), new T.MeshPhysicalMaterial({ color: '#c86a0c', transparent: true, opacity: .82, roughness: .1, emissive: '#a34700', emissiveIntensity: .35 }), V(0, 1.36, 0), g); tea.renderOrder = 1;
+      for (const y of [2.98, 2.72]) { const b = mesh(new T.TorusGeometry(y > 2.9 ? 1.2 : 1.13, .028, 8, 72).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: '#ffc93a', metalness: .9, roughness: .25 }), V(0, y, 0), g); }
+      mesh(new T.CylinderGeometry(1.62, 1.45, .14, 72), steel, V(0, -.1, 0), g); mesh(new T.TorusGeometry(1.6, .06, 10, 90).rotateX(Math.PI / 2), steel, V(0, 0, 0), g); shelf(st, 3.9, -8.92, 5.2, '#ffffff', 3.5);
+      const leaf = new T.SphereGeometry(.42, 20, 12).scale(1, .14, .52), green = [paint('#1f9d4d'), paint('#35bf63')]; [[-.55, 3.05, .3, .5], [-.1, 3.0, .6, 2.2], [-.7, 3.2, -.1, 1.3], [-.3, 3.3, .1, 3.6]].forEach(([x, y, z, r], i) => { mesh(leaf, green[i % 2], V(x, y, z), g).rotation.set(.75, r, .5); });
+      const drops = Array.from({ length: 14 }, (_, i) => { const m = mesh(new T.SphereGeometry(.07 + i % 3 * .03, 12, 10), paint('#e08a1e'), null, g); m.v = [Math.cos(i * 2.4) * (1.2 + i % 4 * .4), 3 + i % 5 * .7, Math.sin(i * 2.4) * 1.3 + .4]; return m; });
+      const puffs = Array.from({ length: 7 }, (_, i) => { const m = new T.Sprite(new T.SpriteMaterial({ map: soft, transparent: true, opacity: 0, depthWrite: false })); g.add(m); return m; });
+      const rim = V(4.2, -5.75, 1.6), sink = V(4.1, -7.75, 1.75); hop(st, B, rim, 1.7, .7, 5); st.segs.push({ d: 1.3, f: u => { const e = 1 - Math.exp(-u * 7) * Math.cos(u * 22); return rim.clone().lerp(sink, clamp(e, 0, 1.12)); } });
+      st.tick.push((t, time) => { const d = t - st.hitAt[1]; drops.forEach(m => { const u = d * 5; m.visible = u > 0 && u < 1.05; m.position.set(m.v[0] * u + .2, 2.6 + m.v[1] * u - 5.5 * u * u, m.v[2] * u); }); puffs.forEach((m, i) => { const u = (time * .22 + i / 7) % 1; m.position.set(Math.sin(u * 6 + i * 2) * .3, 3.1 + u * 2.3, 0); m.scale.setScalar(.8 + u * 1.7); m.material.opacity = Math.sin(u * Math.PI) * .34; }); });
+    },
+  ];
+
+  // ---- the marble ----
+  const swirl = (() => { const c = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), x = c.getContext('2d'); x.fillStyle = '#fff7ec'; x.fillRect(0, 0, 512, 256); ['#ff3d6e', '#2340e8', '#ffc928', '#12b795'].forEach((col, k) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= 64; i++) x.lineTo(i * 8, 44 + k * 52 + Math.sin(i / 64 * TAU * 2 + k) * 26); for (let i = 64; i >= 0; i--) x.lineTo(i * 8, 66 + k * 52 + Math.sin(i / 64 * TAU * 2 + k + .5) * 26); x.fill(); }); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
+  const marble = mesh(new T.SphereGeometry(R, 48, 32), new T.MeshPhysicalMaterial({ map: swirl, roughness: .08, clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: 1.5 }), null, scene); const prev = V(0, 0), axis = V(0, 0), q = new T.Quaternion();
+
+  // ---- sound: off until asked ----
+  let ac; const scale = [262, 294, 330, 392, 440, 523, 587, 659, 784, 1047], btn = $('.sound');
+  btn.addEventListener('click', () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const on = btn.getAttribute('aria-pressed') !== 'true'; btn.setAttribute('aria-pressed', on); $('span', btn).textContent = on ? 'Sound on' : 'Sound off'; if (on) { ac.resume(); note(5); } });
+  function note(n) { if (btn.getAttribute('aria-pressed') !== 'true') return; const t = ac.currentTime; [[1, .22], [4, .05]].forEach(([k, g]) => { const o = ac.createOscillator(), a = ac.createGain(); o.frequency.value = scale[n] * k; a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.0001, t + (k > 1 ? .18 : .9)); o.connect(a).connect(ac.destination); o.start(t); o.stop(t + 1); }); }
+
+  // ---- camera, layout, loop ----
+  let vw, vh, p = 0, pS = 0, cur = -1, mx = 0, my = 0, sx = 0, sy = 0, max = 1;
+  const size = () => { vw = innerWidth; vh = $('.stage').clientHeight; gl.setPixelRatio(Math.min(devicePixelRatio, vw < 700 ? 1.6 : 2)); gl.setSize(vw, vh, false); cam.aspect = vw / vh; cam.updateProjectionMatrix(); const t = vw / vh < .95; document.documentElement.classList.toggle('tall', t); const seen = (vh + sections[0].offsetHeight / 1.75) / 2, words = Math.max(...cards.map(c => c.offsetHeight)) + 14, w = Math.max(11.4, vw * 15.4 / Math.max(200, seen - words)); if (t !== tall || (t && Math.abs(w - tallW) > .4)) { tallW = w; tall = t; build(); cur = -1; } max = document.documentElement.scrollHeight - innerHeight; };
+  const read = () => { p = clamp(scrollY / max * N, 0, N - .0001); };
+  const tan = Math.tan(18 * Math.PI / 180), distFor = i => { const w = tall ? (i ? tallW : Math.max(tallW, 16.4)) : Math.max(17.4, 11.6 * cam.aspect); return Math.max(w / (2 * tan * cam.aspect), tall ? 0 : 11.6 / (2 * tan)); };
+  const view = i => { const d = distFor(i), s = i % 2 ? -1 : 1, hh = d * tan; return { d, x: tall ? (i ? s * 1.75 * clamp((16 - tallW) / 4.6, 0, 1) : -.3) : (i ? 0 : -.3), y: -i * H + (tall ? 1.7 - hh * .86 : i ? -4.75 : -3.95) }; };
+  const pt = V(0, 0), project = (x, y) => { pt.set(x, y, 0).project(cam); return [(pt.x + 1) / 2 * vw, (1 - pt.y) / 2 * vh]; };
+
+  function frame(now) {
+    const dt = Math.min(.05, clock.getDelta()), time = calm.matches ? 0 : clock.elapsedTime, before = pS; pS = calm.matches ? p : pS + (p - pS) * (1 - Math.exp(-dt * 6.5)); if (Math.abs(p - pS) < 1e-5) pS = p;
+    const i = Math.min(N - 1, Math.floor(pS)), t = pS - i;
+    const lo = Math.min(before, pS), hi = Math.max(before, pS); if (hi - lo < .6) for (const h of hits) if (h.p > lo && h.p <= hi) note(h.n);
+    // the camera rests on each stop, then drops to the next
+    const k = smoothstep(t, .8, 1) * .5, k0 = .5 + smoothstep(t, 0, .2) * .5, a = t > .5 ? view(i) : view(Math.max(0, i - 1)), b = t > .5 ? view(Math.min(N - 1, i + 1)) : view(i), e = t > .5 ? k : i ? k0 : 1;
+    sx += (mx - sx) * .06; sy += (my - sy) * .06; const cx = lerp(a.x, b.x, e), cy = lerp(a.y, b.y, e), d = lerp(a.d, b.d, e);
+    cam.position.set(cx + sx * .9, cy + .5 - sy * .6, d); cam.lookAt(cx, cy, 0); cam.updateMatrixWorld();
+    sun.position.set(cx - 7, cy + 12, 17); sun.target.position.set(cx, cy, 0);
+
+    const m = marbleAt(pS); marble.position.copy(m); const mv = m.clone().sub(prev), len = mv.length(); if (len > 1e-4 && len < 3) { axis.set(-mv.y * .3, mv.z + .15 * Math.abs(mv.y), -mv.x).normalize(); q.setFromAxisAngle(axis, len / R); marble.quaternion.premultiply(q); } prev.copy(m);
+    marble.visible = true; flash.intensity = 0;
+    stations.forEach(s => { const on = Math.abs(s.i + .5 - pS) < 1.75; s.g.visible = Math.abs(s.i + .5 - pS) < 2.6; if (on) { s.near = Math.abs(s.i + .5 - pS) < 1; const lt = clamp(pS - s.i, 0, 1), vis = marble.visible; s.tick.forEach(f => f(lt, time)); if (s.i !== i) marble.visible = vis; if (s.flash) { flash.intensity = s.flash * 420; flash.position.copy(s.flashAt).add(s.g.position); } } else if (s.on && s.leave) s.leave(); s.on = on; });
+    for (const g of popping) { const u = clamp((now - g.born) / 700, 0, 1), o = 1 - (1 - u) ** 3 * Math.cos(u * 7); g.inner.scale.setScalar(Math.max(.001, g.size * o)); if (u === 1) popping.delete(g); }
+
+    cards.forEach((c, j) => { const near = Math.abs(j + .5 - pS) < 1.7; c.style.visibility = near || c.contains(document.activeElement) ? 'visible' : 'hidden'; if (!near) return; const lt = pS - j; c.style.opacity = (j ? smoothstep(lt, .02, .16) : 1) * (j < N - 1 ? 1 - smoothstep(lt, .86, .97) : 1); const s = j % 2 ? -1 : 1, hw = distFor(j) * tan * cam.aspect; let x, y;
+      if (tall) { y = -j * H - (j ? 11.7 : 8.1); x = view(j).x - hw + .75 + (s < 0 && j < N - 1 ? .9 : 0); } else { y = -j * H - (j ? 3.5 : 7.1); x = s > 0 ? Math.max(-hw + .7, -7.6) : .75; if (!j) x = -4.05; }
+      const [px, py] = project(x, y); c.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`; });
+    if (i !== cur) { cur = i; $$('.stops a').forEach((l, j) => j === i ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current')); document.documentElement.style.setProperty('--wall', LOOK[i][0]); $('header').dataset.ink = sections[i].dataset.ink; $('.me').style.opacity = i ? 1 : 0; }
+    gl.render(scene, cam);
+  }
+  const clock = new T.Clock();
+  const go = (i, smooth) => scrollTo({ top: (i + (i ? .7 : 0)) / N * max, behavior: smooth && !calm.matches ? 'smooth' : 'instant' });
+  const fromHash = () => { const i = sections.findIndex(s => '#' + s.id === location.hash); if (i > 0) { go(i); read(); pS = p; } };
+
+  document.fonts.load('40px "Bagel Fat One"', '12').catch(() => {}).then(() => { size(); read(); pS = p; fromHash(); gl.setAnimationLoop(frame); });
+  addEventListener('scroll', read, { passive: true });
+  addEventListener('resize', () => { const keep = p; size(); scrollTo({ top: keep / N * max, behavior: 'instant' }); read(); });
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calm.matches) { mx = e.clientX / vw * 2 - 1; my = e.clientY / vh * 2 - 1; document.body.style.cursor = pick(e) ? 'pointer' : ''; } });
+  document.addEventListener('visibilitychange', () => gl.setAnimationLoop(document.hidden ? null : frame));
+  const ray = new T.Raycaster(), pick = e => { if (cur !== 7 || e.target.closest?.('a,button,.card,dialog')) return; ray.setFromCamera(new T.Vector2(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2), cam); return ray.intersectObjects(screens.map(s => s.face))[0]?.object.film; };
+  addEventListener('click', e => { const f = pick(e); if (f) play(f); const a = e.target.closest('a[href^="#"]'), menu = $('details'); if (menu.open && !e.target.closest('summary')) menu.open = false; if (a) { e.preventDefault(); history.replaceState(null, '', a.hash); go(sections.findIndex(s => '#' + s.id === a.hash), true); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape') $('details').open = false; });
+  document.addEventListener('focusin', e => { const c = e.target.closest('.card'); if (c && e.target.matches(':focus-visible')) go(cards.indexOf(c)); });
+}
+
+// ---- film player ----
+const FILMS = { bulb: ['The Light Bulb', 'A one-minute 3D cartoon short. A small guide climbs inside a bulb to show why the classic one is really a heater.'], adam: ['Adam Hale', 'An invented presenter, 56, who gives practical advice on discipline into a microphone clipped to a wooden spoon. He does not exist.'], haqq: ['حق التربية', 'The first 45 seconds of a four-minute cartoon in Tunisian Darija. A father asks his son for 100 dinars a month, and keeps a ledger.'] };
+const dlg = $('dialog'), film = $('video', dlg);
+function play(k) { $('h2', dlg).textContent = FILMS[k][0]; $('p', dlg).textContent = FILMS[k][1]; film.poster = `../assets/${k}.jpg`; film.src = `../assets/${k}.mp4`; dlg.showModal(); film.play().catch(() => {}); }
+$$('[data-film]').forEach(b => b.addEventListener('click', () => play(b.dataset.film)));
+$('.close').addEventListener('click', () => dlg.close()); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener('close', () => { film.pause(); film.removeAttribute('src'); film.load(); });

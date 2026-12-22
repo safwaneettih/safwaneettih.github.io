@@ -1,0 +1,58 @@
+:root{--dark:#1a1446;--wall:#ffc928}
+*{box-sizing:border-box;margin:0}
+html{background:var(--wall)}
+body{font:400 clamp(1.0625rem,1.3vw,1.3rem)/1.5 Onest,sans-serif;-webkit-font-smoothing:antialiased}
+::selection{background:#ff3d6e;color:#fff}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+a{color:inherit;font-weight:600;text-underline-offset:.24em;text-decoration-thickness:2px}
+a:hover{text-decoration-thickness:4px}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:4px}
+.stage{position:fixed;inset:0;height:100lvh}
+canvas{width:100%;height:100%;display:block}
+
+header{position:fixed;z-index:5;inset:0 0 auto;padding:18px clamp(16px,2.6vw,38px);display:flex;justify-content:space-between;align-items:center;color:var(--dark);transition:color .35s}
+header[data-ink=light]{color:#fff}
+.me{font:400 1.4rem/1 'Bagel Fat One',sans-serif;text-decoration:none;transition:opacity .3s}
+nav{display:flex;align-items:center;gap:22px;font-weight:600;font-size:1rem}
+.sound{all:unset;cursor:pointer;display:flex;align-items:center;gap:7px;padding:9px 0}
+.sound:focus-visible{outline:3px solid;outline-offset:4px;border-radius:4px}
+.sound svg{width:22px;fill:currentColor}.wave{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;opacity:.0}
+.sound[aria-pressed=true] .wave{opacity:1}
+summary{cursor:pointer;list-style:none;padding:9px 0}summary::-webkit-details-marker{display:none}
+.stops{position:relative}
+.stops ul{position:absolute;right:-8px;top:calc(100% + 4px);width:210px;padding:8px;list-style:none;border-radius:16px;background:var(--dark);color:#fff}
+.stops li a{display:block;padding:9px 13px;border-radius:9px;text-decoration:none;font-weight:500}
+.stops li a:hover,.stops li a[aria-current]{background:#3a3190}
+
+section{height:175svh;color:var(--dark)}
+section[data-ink=light]{color:#fff}
+.live .card{position:fixed;left:0;top:0;width:min(33vw,29rem);will-change:transform}
+.card h2{font:400 clamp(2.5rem,4.3vw,4.4rem)/.95 'Bagel Fat One',sans-serif;letter-spacing:-.01em;margin-bottom:.28em;text-wrap:balance}
+.card p{text-wrap:pretty}.card p+p{margin-top:.7em}
+.big{font-size:clamp(1.25rem,1.9vw,1.75rem);line-height:1.25;font-weight:600;max-width:20ch}
+.go{display:flex;gap:9px;align-items:center;font-weight:500}
+.go svg{width:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;animation:drop 1.5s cubic-bezier(.16,1,.3,1) infinite}
+@keyframes drop{from{transform:translateY(-6px)}to{transform:translateY(3px)}}
+.with{font-size:.95rem;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px 24px}
+.films{display:flex;flex-wrap:wrap;gap:10px}
+button{font:600 1rem Onest,sans-serif}
+.films button,.close{border:0;border-radius:99px;padding:11px 19px;cursor:pointer;background:#ff3d6e;color:#1d0616}
+.films button:hover,.close:hover{background:#ffc928}
+
+dialog{margin:auto;padding:0;border:0;background:var(--dark);color:#fff;border-radius:20px;max-width:min(94vw,820px);max-height:94svh;overflow:auto}
+dialog[open]{display:grid;grid-template-columns:auto minmax(0,1fr)}
+dialog::backdrop{background:rgb(12 6 34/.84)}
+dialog video{height:min(86svh,760px);aspect-ratio:9/16;background:#000;display:block}
+dialog div{padding:32px;align-self:end}
+dialog h2{font:400 2.4rem/1 'Bagel Fat One',sans-serif;margin-bottom:12px}
+.close{margin-top:22px}
+
+.tall .card{width:calc(100vw - 88px)}
+.tall #contact .card,.tall #start .card{width:calc(100vw - 48px)}
+.tall .card{font-size:1rem;line-height:1.42}.tall .card p+p{margin-top:.5em}.tall .card h2{font-size:clamp(2.1rem,9.5vw,3.6rem)}
+@media(max-width:640px){header{padding:14px 18px}.me{font-size:1.2rem}nav{gap:16px;font-size:.95rem}.sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.films{gap:8px}.films button{padding:10px 13px;font-size:.9rem}
+dialog[open]{grid-template-columns:1fr}dialog video{height:62svh;margin:auto}dialog div{padding:18px}}
+/* without WebGL it is simply a readable page */
+.flat section{height:auto;padding:12vh 8vw}.flat .stage,.flat .sound,.flat .go{display:none}.flat section:nth-child(even){background:#2b4af0}.flat section[data-ink=light]{background:#1d1042}.flat .card{max-width:34rem}.flat .sr{all:revert;font:400 3.4rem/1 'Bagel Fat One'}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
