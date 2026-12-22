@@ -1,12 +1,14 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><script>document.documentElement.className='boot'</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Safwane Ettih, the marble run</title>
 <meta name="description" content="A marble rolls through everything Safwane Ettih has built: mobile apps, stores, a clothing brand and AI films. A 3D portfolio.">
 <meta property="og:title" content="Safwane Ettih, the marble run"><meta property="og:description" content="One marble, ten contraptions. A 3D portfolio."><meta property="og:image" content="https://safwaneettih.github.io/assets/og.jpg"><meta property="og:url" content="https://safwaneettih.github.io/"><meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#ffc928"><link rel="icon" href="assets/icon.svg">
+<meta name="theme-color" content="#ffd92b"><link rel="icon" href="assets/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Onest:wght@400..700&display=swap">
+<link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Onest:wght@400..700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Onest:wght@400..700&display=swap"></noscript>
+<link rel="modulepreload" href="machine.js"><link rel="preload" href="assets/3d/cat.glb" as="fetch" crossorigin="anonymous">
 <link rel="stylesheet" href="style.css"></head><body>
+<div class="loading" role="status"><p class="name" aria-hidden="true"><span>Safwane</span> <span>Ettih</span></p><div class="track" aria-hidden="true"><i></i></div><p>Setting up the marble run</p></div>
 <div class="stage"><canvas aria-hidden="true"></canvas></div>
 <header><a class="me" href="#start">Safwane Ettih</a><nav><button class="sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500z"/><path class="wave" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg><span>Sound off</span></button><details class="stops"><summary>Stops</summary><ul><li><a href="#start">The top</a></li><li><a href="#goodjob">Goodjob</a></li><li><a href="#werkly">Werkly</a></li><li><a href="#glow">Glow &amp; Co</a></li><li><a href="#moment">Moment</a></li><li><a href="#ryden">Mark Ryden</a></li><li><a href="#minoumine">Minoumine</a></li><li><a href="#bigfood">BigFood</a></li><li><a href="#films">AI ads and films</a></li><li><a href="#apps">Earlier apps</a></li><li><a href="#contact">Contact</a></li></ul></details></nav></header>
 <main>
@@ -24,4 +26,4 @@
 </main>
 <dialog class="gallery" aria-labelledby="gt"><div class="top"><div><h2 id="gt"></h2><p></p></div><button class="close" autofocus>Close</button></div><div class="strip" tabindex="0" aria-label="Gallery"></div></dialog>
 <dialog class="player" aria-labelledby="ft"><video controls playsinline preload="none"></video><div><h2 id="ft"></h2><p></p><button class="close" autofocus>Close</button></div></dialog>
-<script type="module" src="machine.js"></script></body></html>
+<script type="module" src="machine.js" onerror="document.documentElement.className='flat'"></script></body></html>

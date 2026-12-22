@@ -1,4 +1,4 @@
-:root{--dark:#1a1446;--wall:#ffc928}
+:root{--dark:#1a1446;--wall:#ffd92b}
 *{box-sizing:border-box;margin:0}
 html{background:var(--wall)}
 body{font:400 clamp(1.0625rem,1.3vw,1.3rem)/1.5 Onest,sans-serif;-webkit-font-smoothing:antialiased}
@@ -9,6 +9,15 @@ a:hover{text-decoration-thickness:4px}
 :focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:4px}
 .stage{position:fixed;inset:0;height:100lvh}
 canvas{width:100%;height:100%;display:block}
+
+/* first paint: the name and a marble on its rail, while the machine is put together */
+.loading{position:fixed;z-index:9;inset:0;height:100svh;display:grid;align-content:center;justify-items:center;gap:26px;background:#ffd92b;color:var(--dark);font-weight:600;opacity:0;visibility:hidden;transition:opacity .45s,visibility 0s .45s}
+.boot .loading{opacity:1;visibility:visible;transition:none}
+.boot :is(header,main){visibility:hidden}.boot{overflow:hidden}
+.loading .name{font:400 clamp(3.4rem,11vw,8rem)/.86 'Bagel Fat One','Arial Rounded MT Bold',sans-serif;text-align:center;color:#2f49f5}.loading .name span+span{color:#ff3d6e}
+.track{width:min(62vw,380px);height:6px;border-radius:9px;background:var(--dark);margin-top:34px}
+.track i{display:block;width:30px;height:30px;margin-top:-30px;border-radius:50%;background:linear-gradient(#fff7ec 20%,#ff3d6e 20% 36%,#fff7ec 36% 46%,#2340e8 46% 62%,#fff7ec 62% 72%,#12b795 72% 86%,#fff7ec 86%);animation:rollby 1.5s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes rollby{to{transform:translateX(calc(min(62vw,380px) - 30px)) rotate(720deg)}}
 
 header{position:fixed;z-index:5;inset:0 0 auto;padding:18px clamp(16px,2.6vw,38px);display:flex;justify-content:space-between;align-items:center;color:var(--dark);transition:color .35s}
 header[data-ink=light]{color:#fff}
@@ -56,13 +65,17 @@ dialog h2{font:400 2.4rem/1 'Bagel Fat One',sans-serif;margin-bottom:12px}
 .strip figure{flex:none;height:100%;display:grid;grid-template-rows:minmax(0,1fr) 4.6em;gap:10px;width:min-content}
 .strip :is(img,video){height:100%;width:auto;max-width:none;display:block;border-radius:12px;background:#0d0826}
 .strip video{aspect-ratio:9/16}.strip figcaption{font-size:.95rem;line-height:1.4;min-width:15rem}
+.tall section{height:140svh}
+/* a phone held sideways */
+.low .card{width:min(44vw,29rem);font-size:.92rem;line-height:1.38}.low section:nth-child(odd) .card{width:36vw}.low .card h2{font-size:1.9rem}.low .card p+p{margin-top:.45em}.low section#start .card{width:min(60vw,34rem)}.low .big{max-width:none;font-size:1.15rem}.low header{padding-block:8px}
+.low :is(.films button,[data-gallery]){padding:8px 14px;font-size:.9rem}
 
 .tall .card{width:calc(100vw - 88px)}
 .tall #contact .card,.tall #start .card{width:calc(100vw - 48px)}
 .tall .card{font-size:1rem;line-height:1.42}.tall .card p+p{margin-top:.5em}.tall .card h2{font-size:clamp(2.1rem,9.5vw,3.6rem)}
-@media(max-width:640px){header{padding:14px 18px}.me{font-size:1.2rem}nav{gap:16px;font-size:.95rem}.sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.films{gap:8px}.films button{padding:10px 13px;font-size:.9rem}
+@media(max-width:640px){header{padding:max(14px,env(safe-area-inset-top)) 18px 14px}.me{font-size:1.2rem}nav{gap:16px;font-size:.95rem}.sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.films{gap:8px}.films button{padding:10px 13px;font-size:.9rem}
 .gallery .top{padding:18px;gap:14px}.gallery h2{font-size:1.8rem}.strip{padding:4px 18px 18px}
 dialog.player[open]{grid-template-columns:1fr}dialog.player video{height:62svh;margin:auto}dialog.player div{padding:18px}}
 /* without WebGL it is simply a readable page */
-.flat section{height:auto;padding:12vh 8vw}.flat .stage,.flat .sound,.flat .go{display:none}.flat section:nth-child(even){background:#2b4af0}.flat section[data-ink=light]{background:#1d1042}.flat .card{max-width:34rem}.flat .sr{all:revert;font:400 3.4rem/1 'Bagel Fat One'}
+.flat .loading{display:none}.flat section{height:auto;padding:12vh 8vw}.flat .stage,.flat .sound,.flat .go{display:none}.flat section:nth-child(even){background:#2b4af0}.flat section[data-ink=light]{background:#1d1042}.flat .card{max-width:34rem}.flat .sr{all:revert;font:400 3.4rem/1 'Bagel Fat One'}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

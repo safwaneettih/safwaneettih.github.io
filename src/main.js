@@ -21,16 +21,17 @@ const LOOK = [['#ffc928', '#ffb30a', '#2340e8'], ['#2b4af0', '#1c37cf', '#ff6b3d
   ['#ffb5d0', '#ff94bb', '#7b1fa2'], ['#ff6444', '#ec4526', '#ffe39a'], ['#1d1042', '#2f1c66', '#ff3d6e'], ['#1fc7ae', '#12ad95', '#1a1446'], ['#cf2a2c', '#b01d22', '#ffe39a']];
 
 let gl;
-try { gl = new T.WebGLRenderer({ canvas: $('canvas'), antialias: true, powerPreference: 'high-performance' }); } catch { document.documentElement.classList.add('flat'); }
-if (gl) start();
+try { gl = new T.WebGLRenderer({ canvas: $('canvas'), antialias: true, powerPreference: 'high-performance' }); } catch { flat(); }
+function flat() { document.documentElement.classList.remove('boot', 'live'); document.documentElement.classList.add('flat'); }
+if (gl) try { start(); } catch (e) { console.error(e); flat(); }
 
 function start() {
-  document.documentElement.classList.add('live');
+  const root = document.documentElement, touch = matchMedia('(pointer: coarse)').matches; root.classList.add('live');
   gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
   gl.toneMapping = T.NoToneMapping;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(36, 1, .1, 120);
   scene.environment = new T.PMREMGenerator(gl).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .5;
-  const sun = new T.DirectionalLight('#fff6ea', 2.05); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 5;
+  const sun = new T.DirectionalLight('#fff6ea', 2.05); sun.castShadow = true; sun.shadow.mapSize.setScalar(touch ? 1024 : 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = touch ? 3 : 5;
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 15, bottom: -15, near: 1, far: 50 }); scene.add(sun, sun.target);
   const flash = new T.PointLight('#fff', 0, 30, 1.2); scene.add(flash);
 
@@ -39,21 +40,24 @@ function start() {
   const matte = c => new T.MeshPhysicalMaterial({ color: c, roughness: 1, specularIntensity: 0 });
   const steel = new T.MeshStandardMaterial({ color: '#e9edf4', metalness: 1, roughness: .22 });
   const mesh = (g, m, p, parent, cast = true) => { const o = new T.Mesh(g, m); if (p) o.position.copy(p); o.castShadow = cast; o.receiveShadow = true; parent?.add(o); return o; };
-  const tex = (url) => { const t = new T.TextureLoader().load(url); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const blank = Object.assign(document.createElement('canvas'), { width: 4, height: 4 }); { const x = blank.getContext('2d'); x.fillStyle = '#2a2350'; x.fillRect(0, 0, 4, 4); }
+  let making; // the stop being built: its models and pictures are only fetched when the marble gets near
+  const tex = url => { const t = new T.CanvasTexture(blank); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; making.jobs.push(async () => { const m = new Image(); m.src = url; await m.decode(); t.dispose(); t.image = m; t.needsUpdate = true; }); return t; };
+  function pump() { const i = clamp(Math.floor(p), 0, N - 1); for (const j of [i, i + 1, i - 1, i + 2]) { const st = stations[j]; if (!st || st.loaded) continue; st.loading ||= Promise.all(st.jobs.map(f => f().catch(() => {}))).then(() => { st.loaded = true; pump(); }); return; } }
   const picture = (url, w, h, p, parent, frame, u = 1, v = 1) => { // framed image on the wall
     const g = new T.Group(); g.position.copy(p); parent.add(g); mesh(new RoundedBoxGeometry(w + .3, h + .3, .22, 3, .08), paint(frame), null, g);
     const t = tex(url); t.repeat.set(u, v); t.offset.y = 1 - v; const m = mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, toneMapped: false }), V(0, 0, .115), g, false); m.receiveShadow = false; g.face = m; return g;
   };
   const ring = d => d < 0 ? 0 : Math.exp(-d * 26) * Math.cos(d * 95); // a struck thing settling, driven by scroll distance
 
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); let queue = Promise.resolve();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   function model(name, size, p, parent, rot = [0, 0, 0], shiny = false) {
     const g = new T.Group(); g.position.copy(p); g.rotation.set(...rot); g.born = 0; parent.add(g); const inner = new T.Group(); inner.scale.setScalar(.001); g.add(inner); g.inner = inner;
-    queue = queue.then(() => loader.loadAsync(`assets/3d/${name}.glb`)).then(({ scene: s }) => {
+    making.jobs.push(() => loader.loadAsync(`assets/3d/${name}.glb`).then(({ scene: s }) => {
       const b = new T.Box3().setFromObject(s); s.position.sub(b.getCenter(V(0, 0)));
       s.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const m = o.material; m.metalnessMap = null; m.metalness = shiny ? .75 : 0; m.roughnessMap = null; m.roughness = shiny ? .22 : .34; if (!shiny) m.color.setScalar(1.35); m.envMapIntensity = 1.15; } });
       inner.add(s); if (name === 'backpack') s.traverse(o => { if (o.isMesh) { o.material.color.setScalar(3); o.material.roughness = .6; } }); g.born = performance.now(); g.size = size; popping.add(g);
-    }).catch(() => {}); return g;
+    })); return g;
   }
   const popping = new Set();
 
@@ -66,7 +70,7 @@ function start() {
       const s = i % 2 ? -1 : 1, g = new T.Group(); g.position.y = -i * H; world.add(g);
       const up = i ? 0 : 14, down = i === N - 1 ? 14 : 0; mesh(new T.BoxGeometry(60, H + up + down, 1), matte(wall), V(0, -H / 2 + W + (up - down) / 2, -.5 - (i % 2) * .22), g, true);
       if (i) mesh(new T.CylinderGeometry(3.7, 3.7, .24, 72).rotateX(Math.PI / 2), matte(disc), V(s * 3.7, -6, .04), g);
-      const st = { g, s, i, segs: [], tick: [], rail, disc }; stations.push(st); BUILD[i](st);
+      const st = making = { g, s, i, jobs: [], segs: [], tick: [], rail, disc }; stations.push(st); BUILD[i](st);
       const total = st.segs.reduce((a, b) => a + b.d, 0); let a = 0; st.segs.forEach(q => { q.a = a / total; a += q.d; q.b = a / total; });
       st.hitAt = st.segs.filter(q => q.hit != null).map(q => q.b); st.segs.forEach(q => q.hit != null && hits.push({ p: i + q.b, n: q.hit }));
     });
@@ -91,7 +95,7 @@ function start() {
 
   // three portrait screens on the wall that play while their stop is in view
   function reels(st, keys, y, frame, src, act) {
-    st.screens = keys.map((k, i) => { const p = picture(src(k) + '.jpg', 1.72, 3.06, at(st, 4, y, .3).add(V((i - 1) * 2.15, 0)), st.g, frame); const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none', src: src(k) + '-loop.mp4' }); v.addEventListener('playing', () => { const t = new T.VideoTexture(v); t.colorSpace = T.SRGBColorSpace; p.face.material.map = t; p.face.material.needsUpdate = true; }, { once: true }); p.video = v; p.face.act = act(k, i); clicks.push(p.face); return p; });
+    st.screens = keys.map((k, i) => { const p = picture(`assets/m/${k}.webp`, 1.72, 3.06, at(st, 4, y, .3).add(V((i - 1) * 2.15, 0)), st.g, frame); const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none', src: src(k) + '-loop.mp4' }); v.addEventListener('playing', () => { const t = new T.VideoTexture(v); t.colorSpace = T.SRGBColorSpace; p.face.material.map = t; p.face.material.needsUpdate = true; }, { once: true }); p.video = v; p.face.act = act(k, i); clicks.push(p.face); return p; });
     st.leave = () => st.screens.forEach(p => p.video.pause());
     return (t, from) => st.screens.forEach((p, i) => { p.face.material.color.setScalar(from ? lerp(.16, 1, smoothstep(t - from, i * .05, i * .05 + .06)) : 1); const play = st.near && !calm.matches; if (play && p.video.paused) p.video.play().catch(() => {}); if (!play && !p.video.paused) p.video.pause(); });
   }
@@ -115,7 +119,7 @@ function start() {
     st => { // Goodjob: a hard hat funnel, then three steps of the app light up
       ramp(st); const tilt = .62, k = .74, c = V(3.4, -3.75, 1.7), hat = model('hat', 3.7 * k, at(st, c.x, c.y - .08, c.z), st.g); hat.inner.rotation.z = Math.PI; const spun = new T.Euler(tilt, 0, 0);
       const swirl = u => { const r = lerp(1.32, .12, u ** 1.3) * k, th = Math.PI + u * TAU * 2.25; return V(r * Math.cos(th), (.66 - u * .95) * k, r * Math.sin(th)).applyEuler(spun).add(c); };
-      const top = -5.55, h = 4.24, w = 1.95, xs = [6.05, 3.85, 1.65], phones = xs.map((x, i) => { const g = new T.Group(); g.position.copy(at(st, x, top - h / 2, .75)); st.g.add(g); mesh(new RoundedBoxGeometry(w, h, .3, 5, .14), paint('#062a30', { roughness: .2 }), null, g); const f = mesh(new T.PlaneGeometry(w - .16, h - .2), new T.MeshBasicMaterial({ map: tex(`assets/goodjob/screen${i + 4}.jpg`), toneMapped: false }), V(0, 0, .153), g, false); f.receiveShadow = false; f.act = ['goodjob', i + 2]; clicks.push(f); g.f = f; return g; });
+      const top = -5.55, h = 4.24, w = 1.95, xs = [6.05, 3.85, 1.65], phones = xs.map((x, i) => { const g = new T.Group(); g.position.copy(at(st, x, top - h / 2, .75)); st.g.add(g); mesh(new RoundedBoxGeometry(w, h, .3, 5, .14), paint('#062a30', { roughness: .2 }), null, g); const f = mesh(new T.PlaneGeometry(w - .16, h - .2), new T.MeshBasicMaterial({ map: tex(`assets/m/screen${i + 4}.webp`), toneMapped: false }), V(0, 0, .153), g, false); f.receiveShadow = false; f.act = ['goodjob', i + 2]; clicks.push(f); g.f = f; return g; });
       const on = xs.map(x => V(x, top + R)); hop(st, B, swirl(0), .35, .25, 3); st.segs.push({ d: 1, f: swirl, hit: 1 }); hop(st, swirl(1), on[0], .5, .35, 4); hop(st, on[0], on[1], .75, .35, 6); hop(st, on[1], on[2], .75, .35, 8); const side = V(.2, top - .6, 1.9); hop(st, on[2], side, .5, .3); exit(st, side, 0, 1.25);
       st.tick.push(t => { const a = st.segs[3].a; hat.rotation.set(tilt, 0, 0); hat.inner.rotation.y = clamp((t - a) / .4, 0, 1) * 2.4; phones.forEach((g, i) => { const d = t - st.hitAt[3 + i]; g.position.y = top - h / 2 - .14 * ring(d); g.f.material.color.setScalar(lerp(.3, 1, smoothstep(d, 0, .05))); }); });
     },
@@ -126,20 +130,20 @@ function start() {
       st.tick.push(t => { reel(t, 0); const q = st.segs[5], k = q.b, u = t < k ? -smoothstep(t, q.a, k - .03) * .75 * (1 - smoothstep(t, k - .03, k)) + smoothstep(t, k - .03, k) * .3 : .3 + Math.sin(clamp((t - k) * 6, 0, 1) * Math.PI) * .75 - .3 * clamp((t - k) * 4, 0, 1); pivot.rotation.z = u * st.s; });
     },
     st => { // Glow & Co: hovering on warm air
-      ramp(st); picture('assets/glow.jpg', 4.9, 3.45, at(st, 4.1, -4.5, .3), st.g, '#0f4632'); const dryer = model('dryer', 2.7, at(st, 3.9, -9.05, 1.25), st.g, [0, 0, 0]); dryer.inner.rotation.set(-Math.PI / 2, 0, 0); dryer.rotation.y = -.5 * st.s; const lo = V(3.9, -6.6), hi = V(3.9, -4.2);
+      ramp(st); picture('assets/m/glow.webp', 4.9, 3.45, at(st, 4.1, -4.5, .3), st.g, '#0f4632'); const dryer = model('dryer', 2.7, at(st, 3.9, -9.05, 1.25), st.g, [0, 0, 0]); dryer.inner.rotation.set(-Math.PI / 2, 0, 0); dryer.rotation.y = -.5 * st.s; const lo = V(3.9, -6.6), hi = V(3.9, -4.2);
       hop(st, B, lo, .5, .4, 2); st.segs.push({ d: 1.7, f: u => V(3.9 + Math.sin(u * 13) * .22, lerp(lo.y, hi.y, .5 - .5 * Math.cos(u * Math.PI * 3)), Z), hit: 7 }); exit(st, hi, 1.3, .7);
       const ribbons = ['#d9a315', '#0f8f5f', '#ff94bb', '#ffffff', '#d9a315'].map((c, i) => { const g = new T.PlaneGeometry(.13, 3.4, 1, 28).translate(0, 1.7, 0), m = mesh(g, new T.MeshStandardMaterial({ color: c, side: T.DoubleSide, roughness: .5 }), at(st, 3.9 + (i - 2) * .16, -7.75, 1.25), st.g); m.base = g.attributes.position.array.slice(); return m; });
       st.tick.push((t, time) => { const q = st.segs[2].a, on = smoothstep(t, q - .08, q + .05); ribbons.forEach((m, k) => { const p = m.geometry.attributes.position, b = m.base; for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1], w = y / 3.4; p.setXYZ(i, b[i * 3] + Math.sin(time * 6 + y * 2.2 + k * 1.7) * .34 * w + (k - 2) * .3 * w, y * lerp(.12, .62 + k % 2 * .16, on), Math.cos(time * 5 + y * 2 + k) * .3 * w); } p.needsUpdate = true; }); });
     },
     st => { // Moment: say cheese
       ramp(st); const cy = -4.9; const c = model('camera', 3.9, at(st, 3.8, cy, 1.45), st.g, [0, -.12 * st.s, 0]), top = V(3.8, cy + 2.3);
-      const ph = new T.Group(); st.g.add(ph); mesh(new RoundedBoxGeometry(3.3, 2.75, .07, 2, .03), new T.MeshStandardMaterial({ color: '#fffaf3', roughness: .6 }), null, ph); const pic = mesh(new T.PlaneGeometry(2.96, 2.08), new T.MeshBasicMaterial({ map: tex('assets/moment.jpg'), toneMapped: false }), V(0, .16, .04), ph, false);
+      const ph = new T.Group(); st.g.add(ph); mesh(new RoundedBoxGeometry(3.3, 2.75, .07, 2, .03), new T.MeshStandardMaterial({ color: '#fffaf3', roughness: .6 }), null, ph); const pic = mesh(new T.PlaneGeometry(2.96, 2.08), new T.MeshBasicMaterial({ map: tex('assets/m/moment.webp'), toneMapped: false }), V(0, .16, .04), ph, false);
       hop(st, B, top, .95, .6, 8); const side = V(6.45, cy + .4, 1.9); hop(st, top, side, 1.4, .6); exit(st, side, 0, .75);
       st.tick.push(t => { const d = t - st.hitAt[1], u = smoothstep(d, .01, .14), q = ring(d); c.scale.set(1 + q * .05, 1 - q * .09, 1); ph.visible = u > 0; ph.position.copy(at(st, 3.8 + u * .15, lerp(cy - .6, cy - 3.3, u), lerp(1.2, 1.9, u))); ph.rotation.set(-.1 * u, 0, -.09 * u * st.s); pic.material.color.setScalar(lerp(.12, 1, smoothstep(d, .05, .17))); st.flash = d > 0 && d < .07 && !calm.matches ? 1 - d / .07 : 0; });
       st.flashAt = at(st, 3.8, cy, 4);
     },
     st => { // Mark Ryden: into the bag and out again
-      ramp(st); picture('assets/ryden.jpg', 4.7, 3.3, at(st, 4.45, -4.35, .3), st.g, '#22252b'); const y = -7.95, bag = model('backpack', 3.5, at(st, 3.6, y, 1.6), st.g, [.12, .28 * st.s, 0]); shelf(st, 3.6, y - 1.75, 4.6, '#ffffff', 3);
+      ramp(st); picture('assets/m/ryden.webp', 4.7, 3.3, at(st, 4.45, -4.35, .3), st.g, '#22252b'); const y = -7.95, bag = model('backpack', 3.5, at(st, 3.6, y, 1.6), st.g, [.12, .28 * st.s, 0]); shelf(st, 3.6, y - 1.75, 4.6, '#ffffff', 3);
       const mouth = V(3.6, y + 1.75, 1.75), inside = V(3.6, y + .2, 1.5), side = V(6.5, y + .3, 2.2); hop(st, B, mouth, 1.2, .6, 2); fall(st, mouth, inside, .1, 0); st.segs.push({ d: .55, f: () => inside.clone(), hit: 8 }); hop(st, inside, side, 2.6, .6); exit(st, side, 0, .5);
       st.tick.push(t => { const a = st.segs[4], u = clamp((t - a.a) / (a.b - a.a), 0, 1), busy = u > 0 && u < 1, q = .12 * ring(t - st.hitAt[2]); bag.scale.set(1 + q, 1 - q, 1 + q); bag.rotation.z = busy ? Math.sin(u * Math.PI * 6) * .07 * Math.sin(u * Math.PI) : 0; if (busy) marble.visible = false; });
       st.leave = () => { marble.visible = true; };
@@ -168,7 +172,7 @@ function start() {
       const off = st.leave; st.leave = () => { off(); marble.visible = true; };
     },
     st => { // earlier apps: four icons and a retriever
-      ramp(st); const tiles = [['vca', 2.2, -4.05], ['ret', 3.6, -4.65], ['inpowr', 5.0, -5.25], ['novo', 6.35, -5.9]].map(([k, x, y], i) => { const g = new T.Group(); g.position.copy(at(st, x, y - .62, Z)); g.y0 = y - .62; st.g.add(g); mesh(new RoundedBoxGeometry(1.24, 1.24, .6, 5, .22), paint('#ffffff'), null, g); const sh = new T.Shape(), a = .56, c = .2; sh.moveTo(-a + c, -a); sh.lineTo(a - c, -a); sh.quadraticCurveTo(a, -a, a, -a + c); sh.lineTo(a, a - c); sh.quadraticCurveTo(a, a, a - c, a); sh.lineTo(-a + c, a); sh.quadraticCurveTo(-a, a, -a, a - c); sh.lineTo(-a, -a + c); sh.quadraticCurveTo(-a, -a, -a + c, -a); const geo = new T.ShapeGeometry(sh), uv = geo.attributes.uv, ps = geo.attributes.position; for (let n = 0; n < uv.count; n++) uv.setXY(n, ps.getX(n) / a / 2 + .5, ps.getY(n) / a / 2 + .5); const f = mesh(geo, new T.MeshBasicMaterial({ map: tex(`assets/apps/${k}-icon.jpg`), toneMapped: false }), V(0, 0, .305), g, false); f.receiveShadow = false; f.act = ['apps', [0, 2, 4, 5][i]]; clicks.push(f); mesh(new T.CylinderGeometry(.09, .09, Z, 10).rotateX(Math.PI / 2), steel, V(0, 0, -Z / 2), g); g.top = V(x, y + R); return g; });
+      ramp(st); const tiles = [['vca', 2.2, -4.05], ['ret', 3.6, -4.65], ['inpowr', 5.0, -5.25], ['novo', 6.35, -5.9]].map(([k, x, y], i) => { const g = new T.Group(); g.position.copy(at(st, x, y - .62, Z)); g.y0 = y - .62; st.g.add(g); mesh(new RoundedBoxGeometry(1.24, 1.24, .6, 5, .22), paint('#ffffff'), null, g); const sh = new T.Shape(), a = .56, c = .2; sh.moveTo(-a + c, -a); sh.lineTo(a - c, -a); sh.quadraticCurveTo(a, -a, a, -a + c); sh.lineTo(a, a - c); sh.quadraticCurveTo(a, a, a - c, a); sh.lineTo(-a + c, a); sh.quadraticCurveTo(-a, a, -a, a - c); sh.lineTo(-a, -a + c); sh.quadraticCurveTo(-a, -a, -a + c, -a); const geo = new T.ShapeGeometry(sh), uv = geo.attributes.uv, ps = geo.attributes.position; for (let n = 0; n < uv.count; n++) uv.setXY(n, ps.getX(n) / a / 2 + .5, ps.getY(n) / a / 2 + .5); const f = mesh(geo, new T.MeshBasicMaterial({ map: tex(`assets/m/${k}-icon.webp`), toneMapped: false }), V(0, 0, .305), g, false); f.receiveShadow = false; f.act = ['apps', [0, 2, 4, 5][i]]; clicks.push(f); mesh(new T.CylinderGeometry(.09, .09, Z, 10).rotateX(Math.PI / 2), steel, V(0, 0, -Z / 2), g); g.top = V(x, y + R); return g; });
       const dy = -8.1, dog = model('dog', 3.2, at(st, 2.9, dy, 1.5), st.g, [0, .1 * st.s, 0]); shelf(st, 2.9, dy - 1.6, 4.4, '#ffffff', 2.8); const nose = V(2.9, dy + 1.57 + R, 1.75);
       let a = B; tiles.forEach((g, i) => { hop(st, a, g.top, i ? .5 : .7, .3, i * 2 + 2); a = g.top; }); hop(st, a, V(4.9, -6.0, 2.7), .7, .25); hop(st, V(4.9, -6.0, 2.7), nose, .15, .22, 9); const side = V(5.8, dy + .4, 2); hop(st, nose, side, 1.5, .55); exit(st, side, 0, .45);
       st.tick.push((t, time) => { tiles.forEach((g, i) => g.position.y = g.y0 - .16 * ring(t - st.hitAt[1 + i])); const q = .1 * ring(t - st.hitAt[5]); dog.scale.set(1 + q, 1 - q, 1 + q); const m = marble.position; dog.rotation.y = clamp((m.x - at(st, 2.9, 0).x) * .16, -.45, .45); dog.rotation.z = Math.sin(time * 5) * .015; });
@@ -198,14 +202,23 @@ function start() {
 
   // ---- camera, layout, loop ----
   let vw, vh, p = 0, pS = 0, cur = -1, mx = 0, my = 0, sx = 0, sy = 0, max = 1;
-  const size = () => { vw = innerWidth; vh = $('.stage').clientHeight; gl.setPixelRatio(Math.min(devicePixelRatio, vw < 700 ? 1.6 : 2)); gl.setSize(vw, vh, false); cam.aspect = vw / vh; cam.updateProjectionMatrix(); const t = vw / vh < .95; document.documentElement.classList.toggle('tall', t); const seen = (vh + sections[0].offsetHeight / 1.75) / 2, words = Math.max(...cards.map(c => c.offsetHeight)) + 14, w = Math.max(11.4, vw * 15.4 / Math.max(200, seen - words)); if (t !== tall || (t && Math.abs(w - tallW) > .4)) { tallW = w; tall = t; build(); cur = -1; } max = document.documentElement.scrollHeight - innerHeight; };
+  let ratio, high = [], seenAt = 0;
+  const size = () => {
+    vw = innerWidth; vh = $('.stage').clientHeight; const t = vw / vh < .95; root.classList.toggle('tall', t); root.classList.toggle('low', !t && vh < 560);
+    ratio ||= Math.min(devicePixelRatio, touch ? 1.75 : 2); gl.setPixelRatio(ratio); gl.setSize(vw, vh, false); cam.aspect = vw / vh; cam.updateProjectionMatrix();
+    high = cards.map(c => c.offsetHeight); const seen = (vh + sections[0].offsetHeight / (t ? 1.4 : 1.75)) / 2, words = Math.max(...high) + 14, w = Math.max(11.4, vw * 15.4 / Math.max(200, seen - words));
+    if (t !== tall || (t && Math.abs(w - tallW) > .4)) { tallW = w; tall = t; build(); cur = -1; } max = root.scrollHeight - vh; pump();
+  };
   const read = () => { p = clamp(scrollY / max * N, 0, N - .0001); };
   const tan = Math.tan(18 * Math.PI / 180), distFor = i => { const w = tall ? (i ? tallW : Math.max(tallW, 16.4)) : Math.max(17.4, 11.6 * cam.aspect); return Math.max(w / (2 * tan * cam.aspect), tall ? 0 : 11.6 / (2 * tan)); };
-  const view = i => { const d = distFor(i), s = i % 2 ? -1 : 1, hh = d * tan; return { d, x: tall ? (i ? s * 1.75 * clamp((16 - tallW) / 4.6, 0, 1) : -.3) : (i ? 0 : -.3), y: -i * H + (tall ? 1.7 - hh * .86 : i ? -4.75 : -3.95) }; };
+  const view = i => { const d = distFor(i), s = i % 2 ? -1 : 1, hh = d * tan; return { d, x: tall ? (i ? s * 1.75 * clamp((16 - tallW) / 4.6, 0, 1) : -.3) : (i ? 0 : -.3), y: -i * H + (tall ? (i ? 1.7 - hh * .86 : Math.max(-4.9, hh - H + 1.95 + .07 * H)) : i ? -4.75 : -3.95) }; };
   const pt = V(0, 0), project = (x, y) => { pt.set(x, y, 0).project(cam); return [(pt.x + 1) / 2 * vw, (1 - pt.y) / 2 * vh]; };
 
+  let lag = 1 / 60, count = 0, odd = false; const pixel = new Uint8Array(4), hex = () => '#' + [...pixel.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('');
   function frame(now) {
-    const dt = Math.min(.05, clock.getDelta()), time = calm.matches ? 0 : clock.elapsedTime, before = pS; pS = calm.matches ? p : pS + (p - pS) * (1 - Math.exp(-dt * 6.5)); if (Math.abs(p - pS) < 1e-5) pS = p;
+    if (touch && pS === p && !popping.size && now - seenAt > 1200 && (odd = !odd)) return; // half rate while the page is still
+    const raw = clock.getDelta(); if (now - seenAt < 1000) { lag += (Math.min(raw, .1) - lag) * .04; if (++count > 90 && lag > 1 / 38 && ratio > 1.25) { ratio = Math.max(1.25, ratio - .25); gl.setPixelRatio(ratio); gl.setSize(vw, vh, false); count = 0; lag = 1 / 60; } }
+    const dt = Math.min(.05, raw), time = calm.matches ? 0 : clock.elapsedTime, before = pS; pS = calm.matches ? p : pS + (p - pS) * (1 - Math.exp(-dt * 6.5)); if (Math.abs(p - pS) < 1e-5) pS = p;
     const i = Math.min(N - 1, Math.floor(pS)), t = pS - i;
     const lo = Math.min(before, pS), hi = Math.max(before, pS); if (hi - lo < .6) for (const h of hits) if (h.p > lo && h.p <= hi) note(h.n);
     // the camera rests on each stop, then drops to the next
@@ -221,19 +234,36 @@ function start() {
 
     cards.forEach((c, j) => { const near = Math.abs(j + .5 - pS) < 1.7; c.style.visibility = near || c.contains(document.activeElement) ? 'visible' : 'hidden'; if (!near) return; const lt = pS - j; c.style.opacity = (j ? smoothstep(lt, .02, .16) : 1) * (j < N - 1 ? 1 - smoothstep(lt, .86, .97) : 1); const s = j % 2 ? -1 : 1, hw = distFor(j) * tan * cam.aspect; let x, y;
       if (tall) { y = -j * H - (j ? 11.7 : 8.1); x = view(j).x - hw + .75 + (s < 0 && j < N - 1 ? .9 : 0); } else { y = -j * H - (j ? 3.5 : 7.1); x = s > 0 ? Math.max(-hw + .7, -7.6) : .75; if (!j) x = -4.05; }
-      const [px, py] = project(x, y); c.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`; });
-    if (i !== cur) { cur = i; $$('.stops a').forEach((l, j) => j === i ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current')); document.documentElement.style.setProperty('--wall', LOOK[i][0]); $('header').dataset.ink = sections[i].dataset.ink; $('.me').style.opacity = i ? 1 : 0; }
+      let [px, py] = project(x, y); if (!tall && Math.abs(lt - .5) < .5) py = Math.max(Math.min(py, vh - high[j] - 14), 58); c.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`; });
+    if (i !== cur) { cur = i; $$('.stops a').forEach((l, j) => j === i ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current')); tint(stations[i].wall || LOOK[i][0]); pump(); $('header').dataset.ink = sections[i].dataset.ink; $('.me').style.opacity = i ? 1 : 0; }
     gl.render(scene, cam);
+    if (!stations[i].wall && Math.abs(t - .5) < .3 | !i) { const c = gl.getContext(); c.readPixels(2, Math.round(vh * ratio * .04), 1, 1, c.RGBA, c.UNSIGNED_BYTE, pixel); tint(stations[i].wall = hex()); } // the browser's own bars match the lit wall
   }
+  const tint = c => { root.style.setProperty('--wall', c); $('meta[name=theme-color]').content = c; };
   const clock = new T.Clock();
   const go = (i, smooth) => scrollTo({ top: (i + (i ? .7 : 0)) / N * max, behavior: smooth && !calm.matches ? 'smooth' : 'instant' });
   const fromHash = () => { const i = sections.findIndex(s => '#' + s.id === location.hash); if (i > 0) { go(i); read(); pS = p; } };
 
-  document.fonts.load('40px "Bagel Fat One"', '12').catch(() => {}).then(() => { size(); read(); pS = p; fromHash(); gl.setAnimationLoop(frame); });
-  addEventListener('scroll', read, { passive: true });
-  addEventListener('resize', () => { const keep = p; size(); scrollTo({ top: keep / N * max, behavior: 'instant' }); read(); });
+  const wait = ms => new Promise(f => setTimeout(f, ms)), sheet = $('#fonts');
+  const fonts = new Promise(f => sheet.media === 'all' ? f() : sheet.addEventListener('load', f)).then(() => Promise.all([document.fonts.load('40px "Bagel Fat One"', '12'), document.fonts.load('17px Onest', 'ab')])).catch(() => {});
+  (async () => {
+    await Promise.race([fonts, wait(1500)]); size(); read(); pS = p; fromHash(); pump();
+    await Promise.race([stations[clamp(Math.floor(p), 0, N - 1)].loading, wait(3000)]); await Promise.race([gl.compileAsync(scene, cam), wait(1500)]).catch(() => {});
+    clock.getDelta(); popping.forEach(g => { g.born = performance.now() + 250; }); frame(performance.now()); root.classList.remove('boot'); gl.setAnimationLoop(frame); performance.mark('ready');
+    document.fonts.addEventListener('loadingdone', size);
+  })().catch(e => { console.error(e); flat(); });
+  addEventListener('scroll', () => { read(); seenAt = performance.now(); }, { passive: true });
+  if (touch) { // a swipe that ends between two stops glides on to the one it was heading for
+    let held = false, timer, from = 0, down = true;
+    const settle = () => { if (held || calm.matches || $('dialog[open]')) return; const i = Math.floor(p), t = p - i, to = t > .84 && i < N - 1 ? (down ? i + 1.45 : i + .7) : i && t < .26 ? (down ? i + .45 : i - .3) : null; if (to !== null) scrollTo({ top: to / N * max, behavior: 'smooth' }); };
+    const later = () => { clearTimeout(timer); timer = setTimeout(settle, 170); };
+    addEventListener('scroll', () => { if (Math.abs(scrollY - from) > 2) { down = scrollY > from; from = scrollY; } later(); }, { passive: true });
+    addEventListener('touchstart', () => { held = true; }, { passive: true }); for (const e of ['touchend', 'touchcancel']) addEventListener(e, ev => { held = ev.touches.length > 0; later(); }, { passive: true });
+  }
+  // a phone's address bar sliding away is also a "resize": leave the page alone then, or the swipe gets cut short
+  addEventListener('resize', () => { if (innerWidth === vw && $('.stage').clientHeight === vh) return; const keep = p; size(); scrollTo({ top: keep / N * max, behavior: 'instant' }); read(); });
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calm.matches) { mx = e.clientX / vw * 2 - 1; my = e.clientY / vh * 2 - 1; document.body.style.cursor = pick(e) ? 'pointer' : ''; } });
-  document.addEventListener('visibilitychange', () => gl.setAnimationLoop(document.hidden ? null : frame));
+  document.addEventListener('visibilitychange', () => gl.setAnimationLoop(document.hidden || root.classList.contains('boot') ? null : frame));
   const ray = new T.Raycaster(), pick = e => { if (e.target.closest?.('a,button,.card,dialog')) return; ray.setFromCamera(new T.Vector2(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2), cam); return ray.intersectObjects(clicks.filter(o => { let g = o; while (g.parent !== world) g = g.parent; return g.visible; }))[0]?.object.act; };
   addEventListener('click', e => { const f = pick(e); if (f) f[0] === 'film' ? play(f[1]) : show(...f); const a = e.target.closest('a[href^="#"]'), menu = $('details'); if (menu.open && !e.target.closest('summary')) menu.open = false; if (a) { e.preventDefault(); history.replaceState(null, '', a.hash); go(sections.findIndex(s => '#' + s.id === a.hash), true); } });
   addEventListener('keydown', e => { if (e.key === 'Escape') $('details').open = false; });
