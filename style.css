@@ -74,7 +74,8 @@ dialog h2{font:400 2.4rem/1 'Bagel Fat One',sans-serif;margin-bottom:12px}
 .tall #contact .card,.tall #start .card{width:calc(100vw - 48px)}
 .tall .card{font-size:1rem;line-height:1.42}.tall .card p+p{margin-top:.5em}.tall .card h2{font-size:clamp(2.1rem,9.5vw,3.6rem)}
 @media(max-width:640px){header{padding:max(14px,env(safe-area-inset-top)) 18px 14px}.me{font-size:1.2rem}nav{gap:16px;font-size:.95rem}.sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.films{gap:8px}.films button{padding:10px 13px;font-size:.9rem}
-.gallery .top{padding:18px;gap:14px}.gallery h2{font-size:1.8rem}.strip{padding:4px 18px 18px}
+.gallery[open]{height:94svh;width:calc(100vw - 20px)}.gallery .top{display:block;position:relative;padding:18px 18px 14px}.gallery .close{position:absolute;right:14px;top:12px;padding:9px 16px}.gallery h2{font-size:1.7rem;padding-right:96px;margin-bottom:8px;text-wrap:balance}.gallery .top p{font-size:.95rem;line-height:1.4}
+.strip{padding:4px 18px 14px;gap:14px;scroll-snap-type:x proximity;scroll-padding:18px}.strip figure{scroll-snap-align:start;grid-template-rows:minmax(0,1fr) 5.4em;gap:8px}.strip figcaption{font-size:.88rem;line-height:1.35;min-width:11.5rem}
 dialog.player[open]{grid-template-columns:1fr}dialog.player video{height:62svh;margin:auto}dialog.player div{padding:18px}}
 /* without WebGL it is simply a readable page */
 .flat .loading{display:none}.flat section{height:auto;padding:12vh 8vw}.flat .stage,.flat .sound,.flat .go{display:none}.flat section:nth-child(even){background:#2b4af0}.flat section[data-ink=light]{background:#1d1042}.flat .card{max-width:34rem}.flat .sr{all:revert;font:400 3.4rem/1 'Bagel Fat One'}

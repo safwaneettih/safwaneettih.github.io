@@ -249,13 +249,16 @@ function start() {
   (async () => {
     await Promise.race([fonts, wait(1500)]); size(); read(); pS = p; fromHash(); pump();
     await Promise.race([stations[clamp(Math.floor(p), 0, N - 1)].loading, wait(3000)]); await Promise.race([gl.compileAsync(scene, cam), wait(1500)]).catch(() => {});
-    clock.getDelta(); popping.forEach(g => { g.born = performance.now() + 250; }); frame(performance.now()); root.classList.remove('boot'); gl.setAnimationLoop(frame); performance.mark('ready');
+    clock.getDelta(); popping.forEach(g => { g.born = performance.now() + 250; }); frame(performance.now()); root.classList.remove('boot'); gl.setAnimationLoop(frame); performance.mark('ready'); setTimeout(hold, 120);
     document.fonts.addEventListener('loadingdone', size);
   })().catch(e => { console.error(e); flat(); });
   addEventListener('scroll', () => { read(); seenAt = performance.now(); }, { passive: true });
+  // browsers jump to a #link themselves, late and to the wrong height: put it right unless someone is already scrolling
+  let used = false; for (const e of ['touchstart', 'wheel', 'keydown', 'pointerdown']) addEventListener(e, () => { used = true; }, { passive: true, once: true });
+  const hold = () => { if (!used && !root.classList.contains('boot')) fromHash(); }; addEventListener('load', () => [0, 120, 500].forEach(d => setTimeout(hold, d)));
   if (touch) { // a swipe that ends between two stops glides on to the one it was heading for
     let held = false, timer, from = 0, down = true;
-    const settle = () => { if (held || calm.matches || $('dialog[open]')) return; const i = Math.floor(p), t = p - i, to = t > .84 && i < N - 1 ? (down ? i + 1.45 : i + .7) : i && t < .26 ? (down ? i + .45 : i - .3) : null; if (to !== null) scrollTo({ top: to / N * max, behavior: 'smooth' }); };
+    const settle = () => { if (!used || held || calm.matches || $('dialog[open]')) return; const i = Math.floor(p), t = p - i, to = t > .84 && i < N - 1 ? (down ? i + 1.45 : i + .7) : i && t < .26 ? (down ? i + .45 : i - .3) : null; if (to !== null) scrollTo({ top: to / N * max, behavior: 'smooth' }); };
     const later = () => { clearTimeout(timer); timer = setTimeout(settle, 170); };
     addEventListener('scroll', () => { if (Math.abs(scrollY - from) > 2) { down = scrollY > from; from = scrollY; } later(); }, { passive: true });
     addEventListener('touchstart', () => { held = true; }, { passive: true }); for (const e of ['touchend', 'touchcancel']) addEventListener(e, ev => { held = ev.touches.length > 0; later(); }, { passive: true });
