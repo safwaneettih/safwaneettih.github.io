@@ -27,7 +27,7 @@ li{padding-left:1.5em;position:relative;text-wrap:pretty}li:before{content:"";po
 .in:has(.thing):before{content:"";grid-column:2;grid-row:1/span 2;place-self:center;width:100%;aspect-ratio:1;border-radius:50%;background:var(--disc)}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12%;width:74%;max-height:none}.tiles img{width:100%;border-radius:22%;box-shadow:0 0 0 5px #fff,7px 7px 0 4px #dcd6cb}.tiles img+img{translate:0 38%}
 dl{display:grid;gap:.95em}dl div{display:grid;grid-template-columns:8.5rem 1fr;gap:1rem}dt{font-weight:650}dd{margin:0}
-.row{display:flex;flex-wrap:wrap;gap:10px 28px}
+.row{display:flex;flex-wrap:wrap;gap:10px 28px}.text>.reach{margin-top:1em}
 
 /* the rail down the side; resume.js draws it and rolls the marble */
 .run{position:absolute;z-index:2;inset:0 auto 0 0;width:var(--gut);pointer-events:none}
@@ -54,4 +54,4 @@ html,.wall{background:#fff!important}body{font-size:9.6pt;line-height:1.4;color:
 h1{font-size:28pt;line-height:1;text-shadow:none!important;color:#2f49f5;margin-bottom:5pt}h1 span{display:inline}h1 span+span{color:#2f49f5;text-shadow:none}
 h2{font-size:14.5pt;margin:0 0 2pt;color:#2f49f5}.role{font-size:1em}.role:has(+.when){float:left;margin-right:.4em}.role:has(+.when):after{content:","}.role+.when{margin-top:0;font-weight:400}ul{clear:both}.text>p+p{margin-top:1pt}ul{margin-top:4pt;gap:2pt}li{padding-left:11pt}li:before{width:3.5pt;height:3.5pt;background:#111}
 dl{gap:2pt}dl div{grid-template-columns:22mm 1fr;gap:6pt}
-header:after{content:"safwaneettih.github.io";font-weight:600}}
+.reach{gap:0 14pt}.reach a{text-decoration:none}.reach:after{content:"safwaneettih.github.io";font-weight:600}}
