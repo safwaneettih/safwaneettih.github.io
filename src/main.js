@@ -92,9 +92,10 @@ function start() {
 
   const soft = (() => { const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
 
-  // three portrait screens on the wall that play while their stop is in view
+  // portrait screens in a row on the wall that play while their stop is in view
   function reels(st, keys, y, frame, src, act) {
-    st.screens = keys.map((k, i) => { const p = picture(`assets/m/${k}.webp`, 1.72, 3.06, at(st, 4, y, .3).add(V((i - 1) * 2.15, 0)), st.g, frame); const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none', src: src(k) + '-loop.mp4' }); v.addEventListener('playing', () => { const t = new T.VideoTexture(v); t.colorSpace = T.SRGBColorSpace; p.face.material.map = t; p.face.material.needsUpdate = true; }, { once: true }); p.video = v; p.face.act = act(k, i); clicks.push(p.face); return p; });
+    const w = keys.length > 3 ? 1.34 : 1.72, gap = keys.length > 3 ? 1.72 : 2.15;
+    st.screens = keys.map((k, i) => { const p = picture(`assets/m/${k}.webp`, w, w * 1.78, at(st, keys.length > 3 ? 3.8 : 4, y, .3).add(V((i - (keys.length - 1) / 2) * gap, 0)), st.g, frame); const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none', src: src(k) + '-loop.mp4' }); v.addEventListener('playing', () => { const t = new T.VideoTexture(v); t.colorSpace = T.SRGBColorSpace; p.face.material.map = t; p.face.material.needsUpdate = true; }, { once: true }); p.video = v; p.face.act = act(k, i); clicks.push(p.face); return p; });
     st.leave = () => st.screens.forEach(p => p.video.pause());
     return (t, from) => st.screens.forEach((p, i) => { p.face.material.color.setScalar(from ? lerp(.16, 1, smoothstep(t - from, i * .05, i * .05 + .06)) : 1); const play = st.near && !calm.matches; if (play && p.video.paused) p.video.play().catch(() => {}); if (!play && !p.video.paused) p.video.pause(); });
   }
@@ -164,8 +165,8 @@ function start() {
     },
     st => { // cinema
       ramp(st); const py = -4.05, pr = model('projector', 3.3, at(st, 3.9, py, 1.4), st.g, [.12, -.35 * st.s, 0]);
-      const reel = reels(st, ['bulb', 'adam', 'haqq'], -8.15, '#ff3d6e', k => `assets/${k}`, k => ['film', k]);
-      const beams = st.screens.map((p, i) => { const from = at(st, 3.9, py - .8, 1.6), to = p.position.clone().add(V(0, 1.3, .3)), l = from.distanceTo(to), m = new T.Mesh(new T.CylinderGeometry(.14, .85, l, 32, 1, true).translate(0, -l / 2, 0), new T.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending })); m.position.copy(from); m.quaternion.setFromUnitVectors(V(0, -1, 0), to.sub(from).normalize()); st.g.add(m); return m; });
+      const reel = reels(st, ['anber', 'bulb', 'adam', 'haqq'], -7.95, '#ff3d6e', k => `assets/${k}`, k => ['film', k]);
+      const beams = st.screens.map((p, i) => { const from = at(st, 3.9, py - .8, 1.6), to = p.position.clone().add(V(0, 1.05, .3)), l = from.distanceTo(to), m = new T.Mesh(new T.CylinderGeometry(.14, .68, l, 32, 1, true).translate(0, -l / 2, 0), new T.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending })); m.position.copy(from); m.quaternion.setFromUnitVectors(V(0, -1, 0), to.sub(from).normalize()); st.g.add(m); return m; });
       const slot = V(3.9, py + .55); hop(st, B, slot, 1.5, .55, 6); st.segs.push({ d: 1.5, f: () => V(3.9, py - .2, Z - .4), hit: 9 }); const o = V(5.9, py - .4); hop(st, V(5.2, py - .3), o, .3, .15); exit(st, o, .3, .5);
       st.tick.push((t, time) => { const d = t - st.hitAt[1], on = smoothstep(d, 0, .08), busy = d > 0 && t < st.hitAt[2]; pr.position.x = at(st, 3.9, 0).x + (busy && !calm.matches ? Math.sin(time * 60) * .012 : 0); beams.forEach((b, i) => b.material.opacity = on * (.13 + .03 * Math.sin(time * 17 + i))); reel(t, st.hitAt[1]); marble.visible = !(busy && t > st.hitAt[1] + .004); });
       const off = st.leave; st.leave = () => { off(); marble.visible = true; };
@@ -205,7 +206,7 @@ function start() {
   const size = () => {
     vw = innerWidth; vh = $('.stage').clientHeight; const t = vw / vh < .95; root.classList.toggle('tall', t); root.classList.toggle('low', !t && vh < 560);
     ratio ||= Math.min(devicePixelRatio, touch ? 1.75 : 2); gl.setPixelRatio(ratio); gl.setSize(vw, vh, false); cam.aspect = vw / vh; cam.updateProjectionMatrix();
-    high = cards.map(c => c.offsetHeight); const seen = (vh + sections[0].offsetHeight / (t ? 1.4 : 1.75)) / 2, words = Math.max(...high) + 14, w = Math.max(11.4, vw * 15.4 / Math.max(200, seen - words));
+    high = cards.map(c => c.offsetHeight); const seen = (vh + sections[0].offsetHeight / (t ? 1.4 : 1.75)) / 2, words = Math.max(...high) + 28, w = Math.max(11.4, vw * 15.4 / Math.max(200, seen - words));
     if (t !== tall || (t && Math.abs(w - tallW) > .4)) { tallW = w; tall = t; build(); cur = -1; } max = root.scrollHeight - vh; pump();
   };
   const read = () => { p = clamp(scrollY / max * N, 0, N - .0001); };
@@ -288,7 +289,7 @@ $$('[data-gallery]').forEach(b => b.addEventListener('click', () => show(b.datas
 $('.close', wall).addEventListener('click', () => wall.close()); wall.addEventListener('click', e => { if (e.target === wall) wall.close(); }); wall.addEventListener('close', () => { if (!wall.open) strip.replaceChildren(); });
 
 // ---- film player ----
-const FILMS = { bulb: ['The Light Bulb', 'A one-minute 3D cartoon short. A small guide climbs inside a bulb to show why the classic one is really a heater.'], adam: ['Adam Hale', 'An invented presenter, 56, who gives practical advice on discipline into a microphone clipped to a wooden spoon. He does not exist.'], haqq: ['حق التربية', 'The first 45 seconds of a four-minute cartoon in Tunisian Darija. A father asks his son for 100 dinars a month, and keeps a ledger.'] };
+const FILMS = { anber: ['Dar El Anber', 'A 49-second cartoon ad for a Tunisian amber shop, made for Ramadan. A mother says she wants no gift, so her son orders her amber beads. Then grandma wants hers.'], bulb: ['The Light Bulb', 'A one-minute 3D cartoon short. A small guide climbs inside a bulb to show why the classic one is really a heater.'], adam: ['Adam Hale', 'An invented presenter, 56, who gives practical advice on discipline into a microphone clipped to a wooden spoon. He does not exist.'], haqq: ['حق التربية', 'The first 45 seconds of a four-minute cartoon in Tunisian Darija. A father asks his son for 100 dinars a month, and keeps a ledger.'] };
 const dlg = $('.player'), film = $('video', dlg);
 function play(k) { $('h2', dlg).textContent = FILMS[k][0]; $('p', dlg).textContent = FILMS[k][1]; film.poster = `assets/${k}.jpg`; film.src = `assets/${k}.mp4`; dlg.showModal(); film.play().catch(() => {}); }
 $$('[data-film]').forEach(b => b.addEventListener('click', () => play(b.dataset.film)));
